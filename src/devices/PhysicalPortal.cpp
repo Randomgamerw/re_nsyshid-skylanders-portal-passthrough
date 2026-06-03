@@ -16,6 +16,7 @@
 #include <thread>
 
 #include <notifications/notifications.h>
+#include <coreinit/title.h>
 #include <wups.h>
 
 //
@@ -77,14 +78,21 @@ uint32_t NowMs() {
             .count();
 }
 
+// Only push to the overlay when it's actually ready. Calling in before that
+// (e.g. early in app start) is unsafe, so we gate every notification on it.
+bool OverlayReady() {
+    bool ready = false;
+    return NotificationModule_IsOverlayReady(&ready) == NOTIFICATION_MODULE_RESULT_SUCCESS && ready;
+}
+
 void Notify(const std::string &msg) {
-    if (s_notifyInit && s_notifyEnabled.load()) {
+    if (s_notifyInit && s_notifyEnabled.load() && OverlayReady()) {
         NotificationModule_AddInfoNotification(msg.c_str());
     }
 }
 
 void NotifyError(const std::string &msg) {
-    if (s_notifyInit && s_notifyEnabled.load()) {
+    if (s_notifyInit && s_notifyEnabled.load() && OverlayReady()) {
         NotificationModule_AddErrorNotification(msg.c_str());
     }
 }
@@ -390,6 +398,15 @@ void WorkerThread() {
 
 void Start() {
     if (s_running.load()) {
+        return;
+    }
+
+    // CRITICAL: only ever run inside an actual game. WUPS runs this plugin in
+    // the Wii U Menu and other system titles too, and doing USB HID I/O /
+    // notifications there hangs them. Regular game/application titles have the
+    // high title-id word 0x00050000; system titles (Wii U Menu, settings, …) do
+    // not, so this skips them entirely.
+    if ((uint32_t) (OSGetTitleID() >> 32) != 0x00050000) {
         return;
     }
 
