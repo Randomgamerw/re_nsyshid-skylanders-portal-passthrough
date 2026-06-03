@@ -209,6 +209,78 @@ block read failures.
 
 ---
 
+## FAQ
+
+**Can this corrupt or damage my figures?**
+By default, no — it is read-only and only ever *reads* figures, which can't alter
+a toy. Corruption is only possible if you opt into *Write Saves Back to Physical
+Figures*, and even then writes are restricted to data blocks, refuse the UID and
+sector-trailer blocks, and are UID-verified before each write. The residual risk
+is that the write path is untested on hardware, so keep it off until reads are
+confirmed. See [Write-back safety](#write-back-safety).
+
+**Do I need the original re_nsyshid plugin as well?**
+No. This is a complete fork — install only `re_nsyshid_passthrough.wps`. Do **not**
+run the stock `re_nsyshid.wps` at the same time; two plugins patching `nsyshid`
+will conflict.
+
+**Do I have to enable emulation and pick "Skylander Portal"?**
+Yes. The game only ever talks to the *emulated* portal, and passthrough's job is to
+feed figures into it. Set Emulation Status = Enabled, Device to Emulate = Emulate
+Skylander Portal, and Physical Portal Passthrough = on. The engine checks these on
+startup and does nothing unless all three are true.
+
+**Does the plugin ever mistake the emulated portal for the real one?**
+No. The emulated portal exists only as software in the hooked layer — it is never
+registered with the real `nsyshid`, so when the passthrough engine enumerates real
+USB devices it simply isn't in the list. As a backstop, the engine only claims a
+device whose `VID/PID` is `0x1430/0x0150` (the real portal); the emulated portal
+advertises a different identity (`0x3014/0x5001`) and would be ignored anyway.
+
+**Does it matter which USB port I plug the portal into?**
+No. The portal is found by its `VID/PID` regardless of port; there is no
+port-specific logic. It is bus-powered and draws 300 mA (within spec), so any of
+the Wii U's USB ports should work.
+
+**Can I still load figure dumps (`.bin`) from the menu?**
+Yes. The upstream "Skylander Manager" file-loading menu still works. With
+passthrough on, the physical portal is driving the slots for you; turn passthrough
+off to go back to pure file-based loading.
+
+**Does it handle multiple figures at once (co-op + traps)?**
+Yes. The portal reports up to 16 indexed slots and the engine mirrors each one
+independently, so two characters plus a trap all coexist. Figures are read one at
+a time, so placing several at once may appear with a brief stagger. Trap Team tells
+a trap from a Skylander by the figure's data, not by which slot it's on.
+
+**Are the settings changeable from within Aroma?**
+Yes, in the plugin config menu (default **L + ↓ + SELECT**). One caveat: the engine
+reads the settings when it starts (at app launch / regaining foreground), so
+changing a toggle mid-game won't affect the running engine until you relaunch the
+title. Setting them from the Wii U Menu before launching is the reliable way.
+
+**Which portal and game does this target?**
+A wired Skylanders **SuperChargers** portal (`0x1430/0x0150`) playing Skylanders
+**Trap Team** — see [Intended setup](#intended-setup). Other wired portals sharing
+that VID/PID and other Skylanders titles that use the same emulated portal may
+work, but that combo is what this fork is built and documented for.
+
+**Can it read Disney Infinity, LEGO Dimensions, or amiibo figures?**
+No. The Skylanders portal only exposes Skylanders-specific read commands and
+authenticates tags with Skylanders keys, so it can't read other companies' figures
+even though re_nsyshid can *emulate* those bases from `.bin` dumps.
+
+**A figure isn't being detected — what do I do?**
+Build with `make DEBUG=VERBOSE` and watch the Aroma logging module. The log shows
+portal attach/detach, per-figure load/remove, and block-read failures, which points
+straight at the relevant bring-up item in
+[Limitations & things to verify](#limitations--things-to-verify).
+
+**Does it need an internet connection?**
+No. Everything happens locally between the two portals and the game.
+
+---
+
 ## What changed vs upstream v0.4.4
 
 - `src/devices/PhysicalPortal.{h,cpp}` — **new**: passthrough engine + `Real_HID*`
