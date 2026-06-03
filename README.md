@@ -22,6 +22,20 @@ portal in real time. Place a Skylander on the real portal → it appears in the
 game. Take it off → it disappears. Saves the game writes go back onto the real
 toy.
 
+## Intended setup
+
+This project is specifically built around using a **Skylanders SuperChargers
+portal** (the wired `VID 0x1430 / PID 0x0150` "Spyro Porta" by Activision) to
+play **Skylanders Trap Team** on the Wii U. The plugin emulates the Trap Team
+portal to the game and uses the physical SuperChargers portal purely as an NFC
+reader/writer for the figures.
+
+It should work with any wired Skylanders portal sharing that VID/PID and with
+other Skylanders titles that use the same emulated portal, but the
+SuperChargers-portal + Trap Team combination is the one this fork targets and the
+configuration these notes assume.
+
+
 > **Status / honesty note:** the emulation side is unchanged from upstream and is
 > known-good. The passthrough engine is new code written against the documented
 > Skylanders portal protocol (the same one upstream already emulates) and the
@@ -137,7 +151,7 @@ The output is a **single standalone** `re_nsyshid_passthrough.wps`.
 Copy the built plugin to your SD card:
 
 ```
-SD:/environment/aroma/plugins/re_nsyshid_passthrough.wps
+SD:/wiiu/environment/aroma/plugins/re_nsyshid_passthrough.wps
 ```
 
 (Remove or don't use the stock `re_nsyshid.wps` at the same time to avoid two

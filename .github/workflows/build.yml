@@ -42,7 +42,7 @@ jobs:
             emulated Trap Team portal.
 
             **Install:** download `re_nsyshid_passthrough.wps` below and copy it to
-            `SD:/environment/aroma/plugins/`
+            `SD:/wiiu/environment/aroma/plugins/`
 
             `README.md` (full how-it-works, config, write-back safety and hardware
             bring-up notes) and `LICENSE` (GPLv2) are attached below, and also
