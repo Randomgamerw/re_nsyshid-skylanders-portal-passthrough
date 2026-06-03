@@ -209,7 +209,7 @@ block read failures.
 
 ---
 
-## FAQ
+## Questions you might have
 
 **Can this corrupt or damage my figures?**
 By default, no — it is read-only and only ever *reads* figures, which can't alter
