@@ -312,9 +312,18 @@ void WorkerThread() {
     s_client     = {};
     s_haveHandle = false;
     Real_HIDAddClient(&s_client, AttachCallback);
+    Notify("Passthrough: engine started, searching for portal");
+
+    uint32_t lastBeatMs = NowMs();
 
     while (s_running.load()) {
         if (!s_haveHandle.load()) {
+            // Heartbeat so the on-screen debug view shows we're stuck waiting for
+            // the physical portal to be discovered by the real USB stack.
+            if (NowMs() - lastBeatMs > 5000) {
+                Notify("Passthrough: searching for portal (none found yet)");
+                lastBeatMs = NowMs();
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
             continue;
         }
@@ -324,6 +333,9 @@ void WorkerThread() {
         present.fill(false);
 
         Activate(handle);
+        Notify("Passthrough: portal found, activating");
+        bool announcedActive = false;
+        lastBeatMs           = NowMs();
 
         while (s_running.load() && s_haveHandle.load()) {
             DrainWrites(handle);
@@ -331,8 +343,19 @@ void WorkerThread() {
             uint8_t buf[PACKET_SIZE] = {};
             const int32_t n          = ReadPacket(handle, buf);
             if (n <= 0) {
+                // We have the portal but it isn't answering — points at a
+                // command-transport / read I/O problem rather than discovery.
+                if (!announcedActive && NowMs() - lastBeatMs > 5000) {
+                    Notify("Passthrough: portal found but no response (check transport)");
+                    lastBeatMs = NowMs();
+                }
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 continue;
+            }
+
+            if (!announcedActive) {
+                Notify("Passthrough: portal active, receiving data");
+                announcedActive = true;
             }
 
             if (buf[0] == 'S') {
@@ -348,6 +371,7 @@ void WorkerThread() {
                 present[slot] = false;
             }
         }
+        lastBeatMs = NowMs();
     }
 
     Real_HIDDelClient(&s_client);
