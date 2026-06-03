@@ -58,6 +58,7 @@ WUPS_USE_STORAGE("re_nsyshid"); // Unique id for the storage api
 EmulationStatus sEmulationStatus = EMULATION_STATUS_DEFAULT_VALUE;
 DeviceToEmulate sEmulatedDevice  = EMULATED_DEVICE_DEFAULT_VALUE;
 bool sPortalPassthrough          = true;
+bool sPortalWriteback            = false;
 
 
 void multipleValueItemChanged(ConfigItemMultipleValues *item, uint32_t newValue) {
@@ -79,6 +80,10 @@ static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
         DEBUG_FUNCTION_LINE_INFO("New value in portalPassthrough: %d", newValue);
         sPortalPassthrough = newValue;
         WUPSStorageAPI::Store(item->identifier, sPortalPassthrough);
+    } else if (std::string_view(PORTAL_WRITEBACK_CONFIG_ID) == item->identifier) {
+        DEBUG_FUNCTION_LINE_INFO("New value in portalWriteback: %d", newValue);
+        sPortalWriteback = newValue;
+        WUPSStorageAPI::Store(item->identifier, sPortalWriteback);
     }
 }
 
@@ -159,6 +164,18 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
         root.add(WUPSConfigItemBoolean::Create(PORTAL_PASSTHROUGH_CONFIG_ID,
                                                "Physical Portal Passthrough (Skylanders)",
                                                true, passthrough,
+                                               boolItemChanged));
+
+        bool writeback = false;
+        if ((storageRes = WUPSStorageAPI::GetOrStoreDefault(PORTAL_WRITEBACK_CONFIG_ID, writeback,
+                                                            false)) != WUPS_STORAGE_ERROR_SUCCESS) {
+            DEBUG_FUNCTION_LINE_ERR("GetOrStoreDefault failed: %s (%d)",
+                                    WUPSStorageAPI_GetStatusStr(storageRes), storageRes);
+        }
+        sPortalWriteback = writeback;
+        root.add(WUPSConfigItemBoolean::Create(PORTAL_WRITEBACK_CONFIG_ID,
+                                               "  └ Write Saves Back to Physical Figures",
+                                               false, writeback,
                                                boolItemChanged));
 
         auto skylanderCategory = WUPSConfigCategory::Create("Skylander Manager");

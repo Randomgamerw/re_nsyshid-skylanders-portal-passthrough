@@ -5,7 +5,10 @@
 > AI assistant (Claude)**. The underlying re_nsyshid emulation is upstream work.
 > The passthrough engine compiles cleanly but has **not been tested on real
 > hardware** — review the code and treat the first run as a hardware bring-up.
-> Don't use figures you can't afford to corrupt until you've confirmed reads work.
+> It is **read-only by default** (writing saves back to figures is opt-in and
+> guarded — see [Write-back safety](#write-back-safety)). Still, don't enable
+> write-back with figures you can't afford to corrupt until you've confirmed
+> reads work.
 
 A fork of [**re_nsyshid** v0.4.4](https://github.com/deReeperJosh/re_nsyshid) (an
 Aroma plugin that emulates Skylanders / Disney Infinity / LEGO Dimensions HID
@@ -68,12 +71,29 @@ A background worker thread:
    matching emulated slot.
 5. **On figure removal** — calls `SkylanderPortal::RemoveFromPhysical(slot)` to
    clear that emulated slot.
-6. **On save-back** — when Trap Team writes save data, the emulated
-   `SkylanderPortal::WriteBlock()` now also queues the block via
+6. **On save-back (opt-in, off by default)** — when Trap Team writes save data,
+   the emulated `SkylanderPortal::WriteBlock()` queues the block via
    `PhysicalPortal::QueueWrite()`; the worker flushes it to the real figure with
-   a `W` (write-block) command. Because passthrough figures carry no file path,
-   the existing `.bin` "Save" path is a no-op for them — data goes to the toy, not
-   the SD card.
+   a `W` (write-block) command. This path is **disabled unless you enable it** and
+   is wrapped in safeguards (see below). Because passthrough figures carry no file
+   path, the existing `.bin` "Save" path is a no-op for them — data goes to the
+   toy, not the SD card.
+
+### Write-back safety
+
+Reads can never alter a figure; the `W` (write) path is the only one that can, so
+it is deliberately conservative:
+
+- **Off by default.** Write-back only happens if you turn on *Write Saves Back to
+  Physical Figures* in the config. With it off, the plugin is effectively
+  read-only and cannot modify any toy.
+- **Data blocks only.** Writes to block 0 (UID/manufacturer) and to sector
+  trailers (every 4th block: keys/access bits) are refused — these are the blocks
+  whose corruption would brick a tag. Skylanders save data lives only in data
+  blocks.
+- **UID verification.** Before writing, the worker re-reads block 0 of the slot
+  and confirms the figure's UID still matches the one it loaded. If a figure was
+  swapped or removed, the write is dropped instead of risking another toy.
 
 Physical portal slot `N` is mapped directly to emulated UI slot `N`, so
 placement, removal and write-back all line up. All figure
@@ -131,6 +151,9 @@ plugins fighting over `nsyshid`.)
    - **Emulation Status** → *Enable Emulated Devices*
    - **Device to Emulate** → *Emulate Skylander Portal*
    - **Physical Portal Passthrough (Skylanders)** → *true* (default)
+   - **Write Saves Back to Physical Figures** → *false* (default; read-only).
+     Only turn this on once you've confirmed reads work and you accept the
+     write-back risks below.
 4. Launch Skylanders Trap Team.
 5. Put figures on the **real** portal. They show up in-game automatically — no
    file loading, no menus.
@@ -160,9 +183,11 @@ spots to need a tweak during bring-up:
 - **Status bit meaning.** Presence is taken as "low bit of the 2-bit slot code"
   (`ready` or `added`), matching upstream's emulated status. Verify against your
   portal if placement detection is flaky.
-- **Write-back blocks.** Trap Team only rewrites certain (data) blocks; those are
-  forwarded verbatim to the same block on the toy. Don't experiment with figures
-  you can't afford to corrupt until you've confirmed read works.
+- **Write-back blocks.** Write-back is **off by default**, restricted to data
+  blocks, and UID-verified before each write (see *Write-back safety* above). It
+  is still the only path that can modify a toy and is untested on hardware — keep
+  it off until you've confirmed reads work, and don't enable it with figures you
+  can't afford to corrupt.
 
 Logging: build with `make DEBUG=VERBOSE` (or `DEBUG=1`) and watch via the Aroma
 logging module — the engine logs attach/detach, per-figure load/remove, and

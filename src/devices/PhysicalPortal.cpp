@@ -45,6 +45,7 @@ struct WriteReq {
 
 std::atomic<bool> s_running{false};
 std::atomic<bool> s_haveHandle{false};
+std::atomic<bool> s_writebackEnabled{false};
 std::atomic<uint32_t> s_handle{0};
 
 std::thread s_worker;
@@ -53,7 +54,19 @@ HIDClient s_client{};
 std::queue<WriteReq> s_writeQueue;
 std::mutex s_writeMutex;
 
+// UID (first 4 bytes of block 0) of the figure last loaded on each physical
+// slot. Only touched by the worker thread. Used to verify, before any write,
+// that the figure on the slot is still the one we think it is.
+std::array<std::array<uint8_t, 4>, MAX_SKYLANDERS> s_slotUid{};
+
 constexpr uint32_t PACKET_SIZE = 0x20; // 32 byte interrupt packets
+
+// A block is safe to write only if it's a MIFARE data block: never block 0
+// (manufacturer/UID) and never a sector trailer (every 4th block holds keys and
+// access bits). Skylanders save data lives only in data blocks.
+inline bool IsWritableBlock(uint8_t block) {
+    return block != 0 && (block % 4) != 3;
+}
 
 // Called by the real nsyshid for every physical HID device. We only claim the
 // Skylanders portal; everything else is left for other consumers.
@@ -134,8 +147,41 @@ bool ReadFigure(uint32_t handle, uint8_t slot, uint8_t *out1024) {
     return true;
 }
 
-// Flush queued save-data writes to the physical figures.
+// Confirm the figure currently on `slot` still has the UID we recorded when we
+// loaded it. Guards against writing to a figure that was swapped out from under
+// a queued write. Returns false if the slot is empty or the UID differs.
+bool VerifySlotUid(uint32_t handle, uint8_t slot) {
+    for (int attempt = 0; attempt < 4; attempt++) {
+        uint8_t cmd[PACKET_SIZE] = {};
+        cmd[0]                   = 'Q';
+        cmd[1]                   = slot;
+        cmd[2]                   = 0; // block 0 carries the UID
+        SendCommand(handle, cmd);
+
+        for (int r = 0; r < 24; r++) {
+            uint8_t buf[PACKET_SIZE] = {};
+            if (ReadPacket(handle, buf) <= 0) {
+                break;
+            }
+            if (buf[0] == 'Q' && buf[2] == 0 && (buf[1] & 0x0F) == slot) {
+                if (!(buf[1] & 0x10)) {
+                    return false; // figure not present
+                }
+                return memcmp(buf + 3, s_slotUid[slot].data(), 4) == 0;
+            }
+        }
+    }
+    return false;
+}
+
+// Flush queued save-data writes to the physical figures. Each write is only sent
+// after confirming the on-slot figure's UID matches the one we loaded, and only
+// for data blocks. The UID check is cached per slot for the duration of one
+// drain pass so a burst of block writes doesn't re-query every time.
 void DrainWrites(uint32_t handle) {
+    std::array<int8_t, MAX_SKYLANDERS> verified{};
+    verified.fill(-1); // -1 = unknown, 0 = mismatch/absent, 1 = ok
+
     for (;;) {
         WriteReq w;
         {
@@ -145,6 +191,23 @@ void DrainWrites(uint32_t handle) {
             }
             w = s_writeQueue.front();
             s_writeQueue.pop();
+        }
+
+        // Safety net (QueueWrite already filters these): never touch the UID
+        // block or a sector trailer.
+        if (!IsWritableBlock(w.block)) {
+            DEBUG_FUNCTION_LINE_WARN("Refusing physical write to protected block %d on slot %d", w.block, w.slot);
+            continue;
+        }
+
+        if (verified[w.slot] == -1) {
+            verified[w.slot] = VerifySlotUid(handle, w.slot) ? 1 : 0;
+            if (verified[w.slot] == 0) {
+                DEBUG_FUNCTION_LINE_WARN("Skipping physical write to slot %d: figure UID changed or absent", w.slot);
+            }
+        }
+        if (verified[w.slot] != 1) {
+            continue; // drop the write rather than risk corrupting another figure
         }
 
         uint8_t cmd[PACKET_SIZE] = {};
@@ -182,11 +245,15 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
             if (ReadFigure(handle, slot, data.data())) {
                 DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated portal", slot);
                 g_skyportal.LoadFromPhysical(slot, data.data());
+                // Remember this figure's UID so write-back can confirm the same
+                // toy is still on the slot before writing to it.
+                memcpy(s_slotUid[slot].data(), data.data(), 4);
                 present[slot] = true;
             }
         } else if (!isPresent && present[slot]) {
             DEBUG_FUNCTION_LINE_INFO("Removing physical figure on slot %d from emulated portal", slot);
             g_skyportal.RemoveFromPhysical(slot);
+            s_slotUid[slot].fill(0);
             present[slot] = false;
         }
     }
@@ -262,16 +329,19 @@ void Start() {
     EmulationStatus status = DISABLED;
     DeviceToEmulate dev    = NONE;
     bool passthrough       = true;
+    bool writeback         = false;
     WUPSStorageAPI::Get(std::string_view(EMULATION_STATUS_CONFIG_ID), status);
     WUPSStorageAPI::Get(std::string_view(EMULATED_DEVICE_CONFIG_ID), dev);
     WUPSStorageAPI::Get(std::string_view(PORTAL_PASSTHROUGH_CONFIG_ID), passthrough);
+    WUPSStorageAPI::Get(std::string_view(PORTAL_WRITEBACK_CONFIG_ID), writeback);
 
     if (status != ENABLED || dev != SKYLANDER || !passthrough) {
         return;
     }
 
-    s_running = true;
-    s_worker  = std::thread(WorkerThread);
+    s_writebackEnabled = writeback;
+    s_running          = true;
+    s_worker           = std::thread(WorkerThread);
 }
 
 void Stop() {
@@ -288,7 +358,12 @@ bool IsRunning() {
 }
 
 void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16) {
-    if (!s_running.load()) {
+    // Write-back is opt-in and only ever touches data blocks. Reads alone can
+    // never modify a figure; this is the only path that can.
+    if (!s_running.load() || !s_writebackEnabled.load()) {
+        return;
+    }
+    if (!IsWritableBlock(block)) {
         return;
     }
     WriteReq w;
