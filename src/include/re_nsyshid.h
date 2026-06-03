@@ -4,6 +4,7 @@
 #define EMULATED_DEVICE_CONFIG_ID               "emulatedDevice"
 #define PORTAL_PASSTHROUGH_CONFIG_ID            "portalPassthrough"
 #define PORTAL_WRITEBACK_CONFIG_ID              "portalWriteback"
+#define PORTAL_NOTIFICATIONS_CONFIG_ID          "portalNotifications"
 
 #define RE_NSYSHID_VERSION_MAJOR(v)             ((v >> 16) & 0xff)
 #define RE_NSYSHID_VERSION_MINOR(v)             ((v >> 8) & 0xff)

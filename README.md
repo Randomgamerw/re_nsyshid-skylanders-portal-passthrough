@@ -168,6 +168,9 @@ plugins fighting over `nsyshid`.)
    - **Write Saves Back to Physical Figures** → *false* (default; read-only).
      Only turn this on once you've confirmed reads work and you accept the
      write-back risks below.
+   - **Show Debug Notifications (on-screen pop-ups)** → *false* (default). Turn
+     this on to get on-screen toast pop-ups for what the plugin is doing — see
+     [Debug notifications](#debug-notifications).
 4. Launch Skylanders Trap Team.
 5. Put figures on the **real** portal. They show up in-game automatically — no
    file loading, no menus.
@@ -175,6 +178,24 @@ plugins fighting over `nsyshid`.)
 The manual "Skylander Manager" file-loading menu still exists and still works; if
 passthrough is on it will be driving the slots for you. You can flip passthrough
 off to go back to pure file-based loading.
+
+### Debug notifications
+
+With **Show Debug Notifications** enabled, the plugin shows on-screen toast pop-ups
+(the same overlay Inkay and other Aroma plugins use) so you can watch what it's
+doing without a logging setup. You'll get a pop-up for:
+
+- the physical Skylanders portal connecting / disconnecting,
+- a figure being placed on the portal,
+- a figure being read and loaded into the emulated portal (or a read failure),
+- a figure being removed,
+- the game saving data to the emulated figure (collapsed to one pop-up per save burst),
+- the plugin writing those blocks back to the physical figure (only when write-back is on).
+
+This needs the Aroma **NotificationModule** (`NotificationModule.wms`) to be present
+in `SD:/wiiu/environment/aroma/modules/` — it ships with standard Aroma setups. If
+it's missing, the toggle simply does nothing (the plugin still works, just without
+pop-ups). It's off by default and meant as a diagnostic aid for bring-up.
 
 ---
 
@@ -270,6 +291,12 @@ No. The Skylanders portal only exposes Skylanders-specific read commands and
 authenticates tags with Skylanders keys, so it can't read other companies' figures
 even though re_nsyshid can *emulate* those bases from `.bin` dumps.
 
+**Can I see what the plugin is doing in real time?**
+Yes — enable *Show Debug Notifications* and you'll get on-screen toast pop-ups for
+portal connect/disconnect, figure placement/read/removal, and read/write activity.
+See [Debug notifications](#debug-notifications). It needs the Aroma
+NotificationModule (included in standard Aroma installs) and is off by default.
+
 **A figure isn't being detected — what do I do?**
 Build with `make DEBUG=VERBOSE` and watch the Aroma logging module. The log shows
 portal attach/detach, per-figure load/remove, and block-read failures, which points
@@ -290,10 +317,17 @@ No. Everything happens locally between the two portals and the game.
 - `src/devices/Skylander.{h,cpp}` — added `LoadFromPhysical` / `RemoveFromPhysical`,
   a `physicalSlot` tag on each figure, and a `WriteBlock` hook that forwards saves
   to the real toy.
-- `src/main.cpp` — new **Physical Portal Passthrough** config toggle and
-  start/stop wiring on app start/exit and foreground transitions.
-- `Makefile` — output renamed to `re_nsyshid_passthrough.wps`.
-- `.github/workflows/build.yml` — builds the `.wps` on this fork's branches.
+- `src/main.cpp` — new **Physical Portal Passthrough**, **write-back**, and
+  **debug notification** config toggles, plus start/stop wiring on app
+  start/exit and foreground transitions.
+- `src/devices/PhysicalPortal.cpp` / `Skylander.cpp` — on-screen toast pop-ups
+  (via the Aroma NotificationModule) for portal connect/disconnect, figure
+  placement/read/removal, and game/physical write activity.
+- `Makefile` / `Dockerfile` — output renamed to `re_nsyshid_passthrough.wps`;
+  link `libnotifications` (`-lnotifications`, `$(WUT_ROOT)/usr`) and pull it in
+  the build image.
+- `.github/workflows/build.yml` — builds the `.wps` on this fork's branches and
+  publishes a release with the plugin, README and LICENSE attached.
 
 ## Credits & license
 

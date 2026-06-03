@@ -59,6 +59,7 @@ EmulationStatus sEmulationStatus = EMULATION_STATUS_DEFAULT_VALUE;
 DeviceToEmulate sEmulatedDevice  = EMULATED_DEVICE_DEFAULT_VALUE;
 bool sPortalPassthrough          = true;
 bool sPortalWriteback            = false;
+bool sPortalNotifications         = false;
 
 
 void multipleValueItemChanged(ConfigItemMultipleValues *item, uint32_t newValue) {
@@ -84,6 +85,11 @@ static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
         DEBUG_FUNCTION_LINE_INFO("New value in portalWriteback: %d", newValue);
         sPortalWriteback = newValue;
         WUPSStorageAPI::Store(item->identifier, sPortalWriteback);
+    } else if (std::string_view(PORTAL_NOTIFICATIONS_CONFIG_ID) == item->identifier) {
+        DEBUG_FUNCTION_LINE_INFO("New value in portalNotifications: %d", newValue);
+        sPortalNotifications = newValue;
+        WUPSStorageAPI::Store(item->identifier, sPortalNotifications);
+        PhysicalPortal::SetNotificationsEnabled(newValue);
     }
 }
 
@@ -178,6 +184,19 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
                                                false, writeback,
                                                boolItemChanged));
 
+        bool notifications = false;
+        if ((storageRes = WUPSStorageAPI::GetOrStoreDefault(PORTAL_NOTIFICATIONS_CONFIG_ID, notifications,
+                                                            false)) != WUPS_STORAGE_ERROR_SUCCESS) {
+            DEBUG_FUNCTION_LINE_ERR("GetOrStoreDefault failed: %s (%d)",
+                                    WUPSStorageAPI_GetStatusStr(storageRes), storageRes);
+        }
+        sPortalNotifications = notifications;
+        PhysicalPortal::SetNotificationsEnabled(notifications);
+        root.add(WUPSConfigItemBoolean::Create(PORTAL_NOTIFICATIONS_CONFIG_ID,
+                                               "Show Debug Notifications (on-screen pop-ups)",
+                                               false, notifications,
+                                               boolItemChanged));
+
         auto skylanderCategory = WUPSConfigCategory::Create("Skylander Manager");
         skylanderCategory.add(WUPSConfigItemStub::Create("Press \ue002 to Remove Skylander From Slot"));
         skylanderCategory.add(WUPSConfigItemStub::Create("Press \ue003 to Create Skylander In Slot"));
@@ -243,6 +262,14 @@ INITIALIZE_PLUGIN() {
 
     FSUtils::Initialize();
 
+    // Set up on-screen debug notifications and restore their saved on/off state.
+    PhysicalPortal::InitNotifications();
+    bool notifications = false;
+    if (WUPSStorageAPI::GetOrStoreDefault(PORTAL_NOTIFICATIONS_CONFIG_ID, notifications, false) == WUPS_STORAGE_ERROR_SUCCESS) {
+        sPortalNotifications = notifications;
+        PhysicalPortal::SetNotificationsEnabled(notifications);
+    }
+
     deinitLogging();
 }
 
@@ -252,6 +279,7 @@ INITIALIZE_PLUGIN() {
 DEINITIALIZE_PLUGIN() {
     // Remove all button combos from this plugin.
     DEBUG_FUNCTION_LINE("DEINITIALIZE_PLUGIN of re_nsyshid!");
+    PhysicalPortal::DeinitNotifications();
     FSUtils::Finalize();
 }
 

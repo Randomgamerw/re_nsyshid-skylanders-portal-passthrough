@@ -47,4 +47,11 @@ bool IsRunning();
 // game saves data to a figure. Ignored if the engine isn't running.
 void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16);
 
+// On-screen notification ("debug view") support. When enabled, the engine
+// shows toast pop-ups for key events via the Aroma NotificationModule.
+void InitNotifications();                   // init the notification library once
+void DeinitNotifications();                 // tear it down
+void SetNotificationsEnabled(bool enabled); // toggle the pop-ups on/off
+void NotifyGameWrite(uint8_t slot);         // called from the emulated WriteBlock
+
 } // namespace PhysicalPortal

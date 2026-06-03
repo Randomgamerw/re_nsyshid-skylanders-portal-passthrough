@@ -8,11 +8,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <format>
 #include <mutex>
 #include <queue>
+#include <string>
 #include <string_view>
 #include <thread>
 
+#include <notifications/notifications.h>
 #include <wups.h>
 
 //
@@ -59,7 +62,30 @@ std::mutex s_writeMutex;
 // that the figure on the slot is still the one we think it is.
 std::array<std::array<uint8_t, 4>, MAX_SKYLANDERS> s_slotUid{};
 
+// On-screen notification ("debug view") state.
+std::atomic<bool> s_notifyEnabled{false};
+bool s_notifyInit = false;
+std::atomic<long long> s_lastGameWriteNotifyMs{0};
+
 constexpr uint32_t PACKET_SIZE = 0x20; // 32 byte interrupt packets
+
+long long NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+}
+
+void Notify(const std::string &msg) {
+    if (s_notifyInit && s_notifyEnabled.load()) {
+        NotificationModule_AddInfoNotification(msg.c_str());
+    }
+}
+
+void NotifyError(const std::string &msg) {
+    if (s_notifyInit && s_notifyEnabled.load()) {
+        NotificationModule_AddErrorNotification(msg.c_str());
+    }
+}
 
 // A block is safe to write only if it's a MIFARE data block: never block 0
 // (manufacturer/UID) and never a sector trailer (every 4th block holds keys and
@@ -76,9 +102,11 @@ int32_t AttachCallback(HIDClient * /*client*/, HIDDevice *device, HIDAttachEvent
             s_handle     = device->handle;
             s_haveHandle = true;
             DEBUG_FUNCTION_LINE_INFO("Physical Skylanders portal attached (handle %d)", device->handle);
+            Notify("Skylanders portal connected");
         } else {
             s_haveHandle = false;
             DEBUG_FUNCTION_LINE_INFO("Physical Skylanders portal detached");
+            Notify("Skylanders portal disconnected");
         }
         return 1;
     }
@@ -182,11 +210,17 @@ void DrainWrites(uint32_t handle) {
     std::array<int8_t, MAX_SKYLANDERS> verified{};
     verified.fill(-1); // -1 = unknown, 0 = mismatch/absent, 1 = ok
 
+    int sentBlocks = 0;
+    int lastSlot   = -1;
+
     for (;;) {
         WriteReq w;
         {
             std::lock_guard<std::mutex> lk(s_writeMutex);
             if (s_writeQueue.empty()) {
+                if (sentBlocks > 0) {
+                    Notify(std::format("Wrote {} block(s) to physical figure (slot {})", sentBlocks, lastSlot));
+                }
                 return;
             }
             w = s_writeQueue.front();
@@ -216,6 +250,8 @@ void DrainWrites(uint32_t handle) {
         cmd[2]                   = w.block;
         memcpy(cmd + 3, w.data, SKY_BLOCK_SIZE);
         SendCommand(handle, cmd);
+        sentBlocks++;
+        lastSlot = w.slot;
 
         // Wait for the matching write acknowledgement.
         for (int r = 0; r < 24; r++) {
@@ -241,6 +277,7 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
         const bool isPresent    = (code & 0x1) != 0; // ready (01) or added (11)
 
         if (isPresent && !present[slot]) {
+            Notify(std::format("Figure placed on portal (slot {})", slot));
             std::array<uint8_t, SKY_FIGURE_SIZE> data{};
             if (ReadFigure(handle, slot, data.data())) {
                 DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated portal", slot);
@@ -249,12 +286,16 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
                 // toy is still on the slot before writing to it.
                 memcpy(s_slotUid[slot].data(), data.data(), 4);
                 present[slot] = true;
+                Notify(std::format("Figure loaded into game (slot {})", slot));
+            } else {
+                NotifyError(std::format("Failed to read figure (slot {})", slot));
             }
         } else if (!isPresent && present[slot]) {
             DEBUG_FUNCTION_LINE_INFO("Removing physical figure on slot %d from emulated portal", slot);
             g_skyportal.RemoveFromPhysical(slot);
             s_slotUid[slot].fill(0);
             present[slot] = false;
+            Notify(std::format("Figure removed (slot {})", slot));
         }
     }
 }
@@ -355,6 +396,41 @@ void Stop() {
 
 bool IsRunning() {
     return s_running.load();
+}
+
+void InitNotifications() {
+    if (s_notifyInit) {
+        return;
+    }
+    s_notifyInit = (NotificationModule_InitLibrary() == NOTIFICATION_MODULE_RESULT_SUCCESS);
+    if (!s_notifyInit) {
+        DEBUG_FUNCTION_LINE_WARN("NotificationModule not available; debug pop-ups disabled");
+    }
+}
+
+void DeinitNotifications() {
+    if (s_notifyInit) {
+        NotificationModule_DeInitLibrary();
+        s_notifyInit = false;
+    }
+}
+
+void SetNotificationsEnabled(bool enabled) {
+    s_notifyEnabled = enabled;
+}
+
+void NotifyGameWrite(uint8_t slot) {
+    if (!s_notifyInit || !s_notifyEnabled.load()) {
+        return;
+    }
+    // The game writes save data in bursts of blocks; collapse a burst into one
+    // pop-up so the overlay isn't flooded.
+    const long long now = NowMs();
+    if (now - s_lastGameWriteNotifyMs.load() < 1500) {
+        return;
+    }
+    s_lastGameWriteNotifyMs = now;
+    Notify(std::format("Game saving to emulated figure (slot {})", slot));
 }
 
 void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16) {
