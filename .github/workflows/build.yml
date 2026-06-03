@@ -7,6 +7,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,3 +28,24 @@ jobs:
           name: re_nsyshid_passthrough
           path: dist/*
           if-no-files-found: error
+
+      - name: Publish release with the .wps
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.4.4-passthrough
+          name: re_nsyshid Portal Passthrough (v0.4.4)
+          body: |
+            Standalone Aroma plugin: re_nsyshid v0.4.4 fork with live physical
+            Skylanders portal passthrough.
+
+            Download `re_nsyshid_passthrough.wps` below and copy it to:
+            `SD:/environment/aroma/plugins/`
+
+            Built automatically by CI from commit ${{ github.sha }}.
+            See the README for how it works and hardware bring-up notes.
+
+            > This plugin (the passthrough engine) was AI-generated and has not
+            > been verified on real hardware. Treat the first run as bring-up.
+          files: dist/plugins/*.wps
+          fail_on_unmatched_files: true
