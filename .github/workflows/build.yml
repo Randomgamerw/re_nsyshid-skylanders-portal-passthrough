@@ -36,16 +36,25 @@ jobs:
           tag_name: v0.4.4-passthrough
           name: re_nsyshid Portal Passthrough (v0.4.4)
           body: |
-            Standalone Aroma plugin: re_nsyshid v0.4.4 fork with live physical
-            Skylanders portal passthrough.
+            Standalone Aroma plugin: a fork of
+            [re_nsyshid](https://github.com/deReeperJosh/re_nsyshid) v0.4.4 that
+            adds live passthrough from a physical Skylanders portal into the
+            emulated Trap Team portal.
 
-            Download `re_nsyshid_passthrough.wps` below and copy it to:
+            **Install:** download `re_nsyshid_passthrough.wps` below and copy it to
             `SD:/environment/aroma/plugins/`
 
-            Built automatically by CI from commit ${{ github.sha }}.
-            See the README for how it works and hardware bring-up notes.
+            `README.md` (full how-it-works, config, write-back safety and hardware
+            bring-up notes) and `LICENSE` (GPLv2) are attached below, and also
+            render on the repository home page.
 
-            > This plugin (the passthrough engine) was AI-generated and has not
-            > been verified on real hardware. Treat the first run as bring-up.
-          files: dist/plugins/*.wps
+            Built automatically by CI from commit ${{ github.sha }}.
+
+            > ⚠️ The passthrough engine and docs were AI-generated and have not
+            > been verified on real hardware. It is read-only by default; treat the
+            > first run as a hardware bring-up.
+          files: |
+            dist/plugins/*.wps
+            README.md
+            LICENSE
           fail_on_unmatched_files: true
