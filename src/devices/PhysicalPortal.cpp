@@ -65,13 +65,15 @@ std::array<std::array<uint8_t, 4>, MAX_SKYLANDERS> s_slotUid{};
 // On-screen notification ("debug view") state.
 std::atomic<bool> s_notifyEnabled{false};
 bool s_notifyInit = false;
-std::atomic<long long> s_lastGameWriteNotifyMs{0};
+// 32-bit on purpose: PowerPC has no native 64-bit atomics, and wrap-safe
+// unsigned subtraction makes a 32-bit millisecond counter fine for debouncing.
+std::atomic<uint32_t> s_lastGameWriteNotifyMs{0};
 
 constexpr uint32_t PACKET_SIZE = 0x20; // 32 byte interrupt packets
 
-long long NowMs() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-                   std::chrono::steady_clock::now().time_since_epoch())
+uint32_t NowMs() {
+    return (uint32_t) std::chrono::duration_cast<std::chrono::milliseconds>(
+                              std::chrono::steady_clock::now().time_since_epoch())
             .count();
 }
 
@@ -424,9 +426,9 @@ void NotifyGameWrite(uint8_t slot) {
         return;
     }
     // The game writes save data in bursts of blocks; collapse a burst into one
-    // pop-up so the overlay isn't flooded.
-    const long long now = NowMs();
-    if (now - s_lastGameWriteNotifyMs.load() < 1500) {
+    // pop-up so the overlay isn't flooded. Unsigned subtraction is wrap-safe.
+    const uint32_t now = NowMs();
+    if ((uint32_t) (now - s_lastGameWriteNotifyMs.load()) < 1500) {
         return;
     }
     s_lastGameWriteNotifyMs = now;
