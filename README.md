@@ -15,7 +15,7 @@ Aroma plugin that emulates Skylanders / Disney Infinity / LEGO Dimensions HID
 devices on the Wii U) that adds **live passthrough from a real, physical
 Skylanders portal**.
 
-Instead of loading `.bin` figure dumps through the config menu, this fork reads
+Instead of loading `.sky` figure dumps through the config menu, this fork reads
 NFC data straight off the figures sitting on your **physical wired Skylanders
 portal** (`VID 0x1430 / PID 0x0150`) and mirrors them into the emulated Trap Team
 portal in real time. Place a Skylander on the real portal → it appears in the
@@ -90,7 +90,7 @@ A background worker thread:
    `PhysicalPortal::QueueWrite()`; the worker flushes it to the real figure with
    a `W` (write-block) command. This path is **disabled unless you enable it** and
    is wrapped in safeguards (see below). Because passthrough figures carry no file
-   path, the existing `.bin` "Save" path is a no-op for them — data goes to the
+   path, the existing `.sky` "Save" path is a no-op for them — data goes to the
    toy, not the SD card.
 
 ### Write-back safety
@@ -263,7 +263,7 @@ No. The portal is found by its `VID/PID` regardless of port; there is no
 port-specific logic. It is bus-powered and draws 300 mA (within spec), so any of
 the Wii U's USB ports should work.
 
-**Can I still load figure dumps (`.bin`) from the menu?**
+**Can I still load figure dumps (`.sky`) from the menu?**
 Yes. The upstream "Skylander Manager" file-loading menu still works. With
 passthrough on, the physical portal is driving the slots for you; turn passthrough
 off to go back to pure file-based loading.
@@ -289,7 +289,7 @@ work, but that combo is what this fork is built and documented for.
 **Can it read Disney Infinity, LEGO Dimensions, or amiibo figures?**
 No. The Skylanders portal only exposes Skylanders-specific read commands and
 authenticates tags with Skylanders keys, so it can't read other companies' figures
-even though re_nsyshid can *emulate* those bases from `.bin` dumps.
+even though re_nsyshid can *emulate* those bases from figure dumps.
 
 **Can I see what the plugin is doing in real time?**
 Yes — enable *Show Debug Notifications* and you'll get on-screen toast pop-ups for
