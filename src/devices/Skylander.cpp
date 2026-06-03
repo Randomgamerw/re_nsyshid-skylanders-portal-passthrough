@@ -1122,6 +1122,20 @@ void SkylanderPortal::RemoveFromPhysical(uint8_t physicalSlot) {
     RemoveSkylander(physicalSlot);
 }
 
+void SkylanderPortal::LoadFromPhysical(uint8_t emulatedSlot, uint8_t physicalSlot, uint8_t *data) {
+    if (emulatedSlot >= MAX_SKYLANDERS) {
+        return;
+    }
+    // Place the figure into emulatedSlot (what the game sees) but tag it with the
+    // physical portal slot it came from, so write-back targets the right real toy
+    // even when the two slot numbers differ (live-slot mode).
+    LoadSkylander(data, "", emulatedSlot);
+    std::lock_guard lock(m_skyMutex);
+    if (m_skylanderUIPositions[emulatedSlot]) {
+        m_skylanders[m_skylanderUIPositions[emulatedSlot].value()].physicalSlot = physicalSlot;
+    }
+}
+
 bool SkylanderPortal::CreateSkylander(std::string pathName, uint16_t skyId, uint16_t skyVar) {
     std::ofstream skyFile(pathName.c_str(), std::ios::binary);
     if (!skyFile) {

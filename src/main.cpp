@@ -28,8 +28,13 @@
     Mandatory plugin information.
     If not set correctly, the loader will refuse to use the plugin.
 **/
+#ifdef LIVE_SLOT_MODE
+WUPS_PLUGIN_NAME("re_nsyshid (Live Slot Passthrough)");
+WUPS_PLUGIN_DESCRIPTION("Emulate HID Devices + feed chosen slots live from a physical Skylanders portal");
+#else
 WUPS_PLUGIN_NAME("re_nsyshid (Portal Passthrough)");
 WUPS_PLUGIN_DESCRIPTION("Emulate HID Devices + live passthrough from a physical Skylanders portal");
+#endif
 WUPS_PLUGIN_VERSION(VERSION_STRING(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH));
 WUPS_PLUGIN_AUTHOR("deReeperJosh (passthrough fork)");
 WUPS_PLUGIN_LICENSE("GPLv2");
@@ -90,6 +95,11 @@ static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
         sPortalNotifications = newValue;
         WUPSStorageAPI::Store(item->identifier, sPortalNotifications);
         PhysicalPortal::SetNotificationsEnabled(newValue);
+#ifdef LIVE_SLOT_MODE
+    } else if (std::string_view(item->identifier).starts_with("liveSlot")) {
+        DEBUG_FUNCTION_LINE_INFO("New value in %s: %d", item->identifier, newValue);
+        WUPSStorageAPI::Store(item->identifier, newValue);
+#endif
     }
 }
 
@@ -196,6 +206,24 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
                                                "Show Debug Notifications (on-screen pop-ups)",
                                                false, notifications,
                                                boolItemChanged));
+
+#ifdef LIVE_SLOT_MODE
+        // Live Slot variant: per-slot toggle picking which emulated slots are fed
+        // live from the physical portal. Figures on the real portal fill the
+        // enabled slots in order; slots left off keep whatever .sky file you set.
+        auto liveCategory = WUPSConfigCategory::Create("Live Portal Slots");
+        liveCategory.add(WUPSConfigItemStub::Create("Enabled slots mirror the physical portal in order"));
+        for (int i = 0; i < 16; i++) {
+            bool live           = false;
+            std::string liveKey = "liveSlot" + std::to_string(i);
+            WUPSStorageAPI::GetOrStoreDefault(liveKey, live, false);
+            liveCategory.add(WUPSConfigItemBoolean::Create(liveKey.c_str(),
+                                                           ("Slot " + std::to_string(i + 1) + " = Live Physical Portal").c_str(),
+                                                           false, live,
+                                                           boolItemChanged));
+        }
+        root.add(std::move(liveCategory));
+#endif
 
         auto skylanderCategory = WUPSConfigCategory::Create("Skylander Manager");
         skylanderCategory.add(WUPSConfigItemStub::Create("Press \ue002 to Remove Skylander From Slot"));

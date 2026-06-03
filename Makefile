@@ -44,6 +44,10 @@ CFLAGS	+=	$(INCLUDE) -D__WIIU__ -D__WUT__ -D__WUPS__ \
 		-DVERSION_MINOR=$(VERSION_MINOR) \
 		-DVERSION_PATCH=$(VERSION_PATCH)
 
+# Extra compile-time defines (used to build plugin variants, e.g. the
+# live-slot build passes EXTRA_DEFINES=-DLIVE_SLOT_MODE).
+CFLAGS	+=	$(EXTRA_DEFINES)
+
 CXXFLAGS	:= $(CFLAGS) -std=c++20
 
 ASFLAGS	:=	-g $(ARCH)

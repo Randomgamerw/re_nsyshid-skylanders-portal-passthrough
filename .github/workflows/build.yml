@@ -19,10 +19,22 @@ jobs:
       - name: Build the Docker image
         run: docker build -t re_nsyshid_builder .
 
-      - name: Build the plugin (.wps)
-        run: docker run --rm -v ${PWD}:/project re_nsyshid_builder make dist
+      - name: Build the default passthrough plugin (.wps)
+        run: docker run --rm -v ${PWD}:/project re_nsyshid_builder make
 
-      - name: Upload .wps artifact
+      - name: Stash the default .wps
+        run: mkdir -p out && cp re_nsyshid_passthrough.wps out/
+
+      - name: Build the live-slot variant (.wps)
+        run: |
+          docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
+          docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_liveslot EXTRA_DEFINES=-DLIVE_SLOT_MODE
+          cp re_nsyshid_liveslot.wps out/
+
+      - name: Assemble dist
+        run: mkdir -p dist/plugins && cp out/*.wps dist/plugins/
+
+      - name: Upload .wps artifacts
         uses: actions/upload-artifact@v4
         with:
           name: re_nsyshid_passthrough
@@ -41,8 +53,16 @@ jobs:
             adds live passthrough from a physical Skylanders portal into the
             emulated Trap Team portal.
 
-            **Install:** download `re_nsyshid_passthrough.wps` below and copy it to
-            `SD:/wiiu/environment/aroma/plugins/`
+            **Two builds are attached — install only ONE at a time** (both hook
+            `nsyshid`, so they conflict if both are present). Copy your chosen
+            `.wps` to `SD:/wiiu/environment/aroma/plugins/`:
+
+            - `re_nsyshid_passthrough.wps` — mirrors every figure on the physical
+              portal into the matching emulated slot (the default behaviour).
+            - `re_nsyshid_liveslot.wps` — same engine, but only the emulated slots
+              you mark "live" are fed from the physical portal; other slots keep
+              whatever `.sky` figure you set. Pick live slots under
+              **Live Portal Slots** in the config.
 
             `README.md` (full how-it-works, config, write-back safety and hardware
             bring-up notes) and `LICENSE` (GPLv2) are attached below, and also
@@ -52,7 +72,8 @@ jobs:
 
             > ⚠️ The passthrough engine and docs were AI-generated and have not
             > been verified on real hardware. It is read-only by default; treat the
-            > first run as a hardware bring-up.
+            > first run as a hardware bring-up. Both builds rely on the same
+            > physical-portal read, which is still being brought up.
           files: |
             dist/plugins/*.wps
             README.md
