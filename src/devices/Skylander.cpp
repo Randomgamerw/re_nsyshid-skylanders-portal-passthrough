@@ -1136,9 +1136,11 @@ void SkylanderPortal::WriteBlock(uint8_t skyNum, uint8_t block,
         // Surface the game's save activity in the on-screen debug view.
         PhysicalPortal::NotifyGameWrite(skyNum);
         // If this figure is mirrored from a physical figure, forward the write
-        // to the real portal so save data ends up on the actual toy.
+        // to the real portal so save data ends up on the actual toy. Pass the
+        // figure's UID (block 0, bytes 0-3) so the worker can confirm the same
+        // toy is still on the slot before writing.
         if (skylander.physicalSlot >= 0) {
-            PhysicalPortal::QueueWrite((uint8_t) skylander.physicalSlot, block, toWriteBuf);
+            PhysicalPortal::QueueWrite((uint8_t) skylander.physicalSlot, block, toWriteBuf, skylander.data.data());
         }
         skylander.Save();
     } else {

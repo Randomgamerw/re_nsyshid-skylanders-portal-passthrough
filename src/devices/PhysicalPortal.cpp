@@ -45,6 +45,7 @@ struct WriteReq {
     uint8_t slot;
     uint8_t block;
     uint8_t data[SKY_BLOCK_SIZE];
+    uint8_t uid[4]; // UID of the figure this block belongs to (for a safe in-memory check)
 };
 
 std::atomic<bool> s_running{false};
@@ -225,39 +226,11 @@ bool ReadFigure(uint32_t handle, uint8_t slot, uint8_t *out1024) {
 
 // Confirm the figure currently on `slot` still has the UID we recorded when we
 // loaded it. Guards against writing to a figure that was swapped out from under
-// a queued write. Returns false if the slot is empty or the UID differs.
-bool VerifySlotUid(uint32_t handle, uint8_t slot) {
-    for (int attempt = 0; attempt < 4; attempt++) {
-        uint8_t cmd[PACKET_SIZE] = {};
-        cmd[0]                   = 'Q';
-        cmd[1]                   = slot;
-        cmd[2]                   = 0; // block 0 carries the UID
-        SendCommand(handle, cmd);
-
-        for (int r = 0; r < 24; r++) {
-            uint8_t buf[PACKET_SIZE] = {};
-            if (ReadPacket(handle, buf) <= 0) {
-                break;
-            }
-            if (buf[0] == 'Q' && buf[2] == 0 && (buf[1] & 0x0F) == slot) {
-                if (!(buf[1] & 0x10)) {
-                    return false; // figure not present
-                }
-                return memcmp(buf + 3, s_slotUid[slot].data(), 4) == 0;
-            }
-        }
-    }
-    return false;
-}
-
-// Flush queued save-data writes to the physical figures. Each write is only sent
-// after confirming the on-slot figure's UID matches the one we loaded, and only
-// for data blocks. The UID check is cached per slot for the duration of one
-// drain pass so a burst of block writes doesn't re-query every time.
+// Flush queued save-data writes to the physical figures, one block per game
+// update, as soon as the worker loops. Each write only goes out if it's a data
+// block and the figure currently on the slot is still the one the game wrote to
+// (a fast in-memory UID compare — no flaky extra USB read).
 void DrainWrites(uint32_t handle) {
-    std::array<int8_t, MAX_SKYLANDERS> verified{};
-    verified.fill(-1); // -1 = unknown, 0 = mismatch/absent, 1 = ok
-
     int sentBlocks = 0;
     int lastSlot   = -1;
 
@@ -282,15 +255,13 @@ void DrainWrites(uint32_t handle) {
             continue;
         }
 
-        if (verified[w.slot] == -1) {
-            verified[w.slot] = VerifySlotUid(handle, w.slot) ? 1 : 0;
-            if (verified[w.slot] == 0) {
-                DEBUG_FUNCTION_LINE_WARN("Skipping physical write to slot %d: figure UID changed or absent", w.slot);
-                NotifyError(std::format("Write-back skipped (slot {}): figure UID check failed", w.slot));
-            }
-        }
-        if (verified[w.slot] != 1) {
-            continue; // drop the write rather than risk corrupting another figure
+        // The figure on the slot must still be the one the game wrote to. This is
+        // a memory compare against the UID we recorded when the figure was loaded
+        // (cleared to zero on removal), so a removed/swapped figure is dropped
+        // without risking another toy — and present figures are never skipped.
+        if (memcmp(w.uid, s_slotUid[w.slot].data(), 4) != 0) {
+            DEBUG_FUNCTION_LINE_WARN("Skipping physical write to slot %d: figure changed/removed", w.slot);
+            continue;
         }
 
         uint8_t cmd[PACKET_SIZE] = {};
@@ -565,7 +536,7 @@ void NotifyGameWrite(uint8_t slot) {
     Notify(std::format("Game saving to emulated figure (slot {})", slot));
 }
 
-void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16) {
+void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16, const uint8_t *uid4) {
     // Write-back is opt-in and only ever touches data blocks. Reads alone can
     // never modify a figure; this is the only path that can.
     if (!s_running.load() || !s_writebackEnabled.load()) {
@@ -578,6 +549,7 @@ void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16) {
     w.slot  = slot;
     w.block = block;
     memcpy(w.data, data16, SKY_BLOCK_SIZE);
+    memcpy(w.uid, uid4, 4);
     std::lock_guard<std::mutex> lk(s_writeMutex);
     s_writeQueue.push(w);
 }

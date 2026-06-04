@@ -61,9 +61,11 @@ void DebugToast(const std::string &msg);
 bool IsRunning();
 
 // Queue a single 16-byte block to be written back to the physical figure on
-// the given physical portal slot. Called from the emulated portal when the
-// game saves data to a figure. Ignored if the engine isn't running.
-void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16);
+// the given physical portal slot. `uid4` is the figure's UID (first 4 bytes of
+// block 0) so a removed/swapped figure can be detected before writing. Called
+// from the emulated portal when the game saves data to a figure. Ignored if the
+// engine isn't running.
+void QueueWrite(uint8_t slot, uint8_t block, const uint8_t *data16, const uint8_t *uid4);
 
 // On-screen notification ("debug view") support. When enabled, the engine
 // shows toast pop-ups for key events via the Aroma NotificationModule.
