@@ -97,6 +97,13 @@ bool s_notifyInit = false;
 // unsigned subtraction makes a 32-bit millisecond counter fine for debouncing.
 std::atomic<uint32_t> s_lastGameWriteNotifyMs{0};
 
+// Diagnostics ("deep" debug view): record every device the real USB stack hands
+// us, plus throttles for the raw-packet and device-list toasts.
+std::atomic<int> s_seenCount{0};
+uint16_t s_seenVid[16] = {};
+uint16_t s_seenPid[16] = {};
+std::atomic<uint32_t> s_lastDumpMs{0};
+
 constexpr uint32_t PACKET_SIZE = 0x20; // 32 byte interrupt packets
 
 uint32_t NowMs() {
@@ -124,6 +131,24 @@ void NotifyError(const std::string &msg) {
     }
 }
 
+// Diagnostics: report which USB devices the real stack has handed us. Answers
+// "is the portal even enumerated, and under what VID:PID?" at a glance.
+void EmitSeenDevices() {
+    int n = s_seenCount.load();
+    if (n > 16) {
+        n = 16;
+    }
+    if (n == 0) {
+        NotifyError("Diag: real USB stack reported NO devices");
+        return;
+    }
+    std::string s = "Diag: USB seen:";
+    for (int i = 0; i < n; i++) {
+        s += std::format(" {:04X}:{:04X}", s_seenVid[i], s_seenPid[i]);
+    }
+    Notify(s);
+}
+
 // A block is safe to write only if it's a MIFARE data block: never block 0
 // (manufacturer/UID) and never a sector trailer (every 4th block holds keys and
 // access bits). Skylanders save data lives only in data blocks.
@@ -134,6 +159,15 @@ inline bool IsWritableBlock(uint8_t block) {
 // Called by the real nsyshid for every physical HID device. We only claim the
 // Skylanders portal; everything else is left for other consumers.
 int32_t AttachCallback(HIDClient * /*client*/, HIDDevice *device, HIDAttachEvent attach) {
+    // Diagnostics: remember every device the real stack reports so the debug view
+    // can show whether the portal is even being enumerated, and under what ID.
+    if (device != nullptr && attach == HID_DEVICE_ATTACH) {
+        const int idx = s_seenCount.fetch_add(1);
+        if (idx < 16) {
+            s_seenVid[idx] = device->vid;
+            s_seenPid[idx] = device->pid;
+        }
+    }
     if (device != nullptr && device->vid == PORTAL_VID && device->pid == PORTAL_PID) {
         if (attach == HID_DEVICE_ATTACH) {
             s_handle     = device->handle;
@@ -380,9 +414,11 @@ void WorkerThread() {
     while (s_running.load()) {
         if (!s_haveHandle.load()) {
             // Heartbeat so the on-screen debug view shows we're stuck waiting for
-            // the physical portal to be discovered by the real USB stack.
+            // the physical portal to be discovered by the real USB stack, and
+            // dumps the devices the stack actually reported (is the portal there?).
             if (NowMs() - lastBeatMs > 5000) {
                 Notify("Passthrough: searching for portal (none found yet)");
+                EmitSeenDevices();
                 lastBeatMs = NowMs();
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -417,6 +453,17 @@ void WorkerThread() {
             if (!announcedActive) {
                 Notify("Passthrough: portal active, receiving data");
                 announcedActive = true;
+            }
+
+            // Diagnostics: dump the raw bytes the portal sends (throttled), so we
+            // can see the actual status/response format if decoding looks wrong.
+            if (NowMs() - s_lastDumpMs.load() > 1000) {
+                std::string h = std::format("Diag pkt[{}]:", n);
+                for (int i = 0; i < n && i < 16; i++) {
+                    h += std::format(" {:02X}", buf[i]);
+                }
+                Notify(h);
+                s_lastDumpMs = NowMs();
             }
 
             if (buf[0] == 'S') {
