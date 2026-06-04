@@ -190,17 +190,22 @@ void Activate(uint32_t handle) {
 }
 
 // Read all 64 blocks of a figure on the given slot into out1024 (1024 bytes).
-bool ReadFigure(uint32_t handle, uint8_t slot, uint8_t *out1024) {
+// Returns -1 on success, or the block number that couldn't be read on failure.
+int ReadFigure(uint32_t handle, uint8_t slot, uint8_t *out1024) {
     for (uint8_t block = 0; block < SKY_BLOCK_COUNT; block++) {
         bool ok = false;
-        for (int attempt = 0; attempt < 4 && !ok && s_running.load() && s_haveHandle.load(); attempt++) {
+        // Generous budget: a freshly-placed figure can take a moment to become
+        // readable, and the query responses are interleaved with the portal's
+        // status stream (and any audio traffic), so we retry patiently.
+        for (int attempt = 0; attempt < 8 && !ok && s_running.load() && s_haveHandle.load(); attempt++) {
             uint8_t cmd[PACKET_SIZE] = {};
             cmd[0]                   = 'Q';
             cmd[1]                   = slot;
             cmd[2]                   = block;
             SendCommand(handle, cmd);
 
-            for (int r = 0; r < 24; r++) {
+            bool notPresent = false;
+            for (int r = 0; r < 48; r++) {
                 uint8_t buf[PACKET_SIZE] = {};
                 if (ReadPacket(handle, buf) <= 0) {
                     break;
@@ -209,19 +214,23 @@ bool ReadFigure(uint32_t handle, uint8_t slot, uint8_t *out1024) {
                     if (buf[1] & 0x10) {
                         memcpy(out1024 + (block * SKY_BLOCK_SIZE), buf + 3, SKY_BLOCK_SIZE);
                         ok = true;
+                    } else {
+                        notPresent = true; // figure not ready yet; retry after a beat
                     }
-                    // figure no longer present -> abort the read
                     break;
                 }
                 // status or unrelated query packet, keep reading
             }
+            if (notPresent) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(8));
+            }
         }
         if (!ok) {
             DEBUG_FUNCTION_LINE_WARN("Failed to read block %d of physical figure on slot %d", block, slot);
-            return false;
+            return block;
         }
     }
-    return true;
+    return -1;
 }
 
 // Confirm the figure currently on `slot` still has the UID we recorded when we
@@ -299,7 +308,8 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
         if (isPresent && !present[slot]) {
             Notify(std::format("Figure placed on portal (slot {})", slot));
             std::array<uint8_t, SKY_FIGURE_SIZE> data{};
-            if (ReadFigure(handle, slot, data.data())) {
+            const int failedBlock = ReadFigure(handle, slot, data.data());
+            if (failedBlock < 0) {
                 DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated portal", slot);
                 g_skyportal.LoadFromPhysical(slot, data.data());
                 // Remember this figure's UID so write-back can confirm the same
@@ -308,7 +318,7 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
                 present[slot] = true;
                 Notify(std::format("Figure loaded into game (slot {})", slot));
             } else {
-                NotifyError(std::format("Failed to read figure (slot {})", slot));
+                NotifyError(std::format("Failed to read figure (slot {}) at block {}", slot, failedBlock));
             }
         } else if (!isPresent && present[slot]) {
             DEBUG_FUNCTION_LINE_INFO("Removing physical figure on slot %d from emulated portal", slot);

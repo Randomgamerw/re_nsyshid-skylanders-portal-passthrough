@@ -1,8 +1,10 @@
 #include "AudioPlayer.h"
+#include "PhysicalPortal.h"
 #include "utils/logger.h"
 
 #include <atomic>
 #include <cstring>
+#include <mutex>
 
 #include <coreinit/cache.h>
 #include <coreinit/time.h>
@@ -29,6 +31,7 @@ constexpr uint32_t FIFO_MASK    = FIFO_SAMPLES - 1;
 
 std::atomic<bool> g_enabled{false};
 std::atomic<bool> g_ready{false};
+std::mutex g_initMutex;
 uint32_t g_lastTryMs = 0;
 
 AXVoice *g_voice = nullptr;
@@ -83,8 +86,17 @@ void FrameCallback() {
 
 // Try to acquire and start the AX voice. The game owns AX, so by the time portal
 // audio is flowing AX is up; if acquisition fails we just retry later.
+//
+// FeedPCM (and thus this) is called concurrently from many of re_nsyshid's
+// per-write threads, so a try_lock makes sure exactly one thread ever runs the
+// AX setup at a time — acquiring multiple voices / double-registering the frame
+// callback would corrupt AX state.
 void TryInit() {
     if (g_ready.load()) {
+        return;
+    }
+    std::unique_lock<std::mutex> lk(g_initMutex, std::try_to_lock);
+    if (!lk.owns_lock() || g_ready.load()) {
         return;
     }
     const uint32_t now = NowMs();
@@ -139,6 +151,7 @@ void TryInit() {
     g_ready = true;
     AXRegisterAppFrameCallback(FrameCallback);
     DEBUG_FUNCTION_LINE_INFO("Portal audio: AX voice acquired, playing on GamePad");
+    PhysicalPortal::DebugToast("Portal audio: GamePad voice active");
 }
 
 } // namespace
