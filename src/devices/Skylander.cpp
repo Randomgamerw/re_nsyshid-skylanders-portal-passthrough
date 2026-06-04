@@ -34,6 +34,8 @@ uint64_t g_outBytes    = 0; // mutex-protected (no 64-bit atomics on PPC)
 uint32_t g_outWindow   = 0; // bytes since last toast ~= bytes/sec
 uint32_t g_outLastMs   = 0;
 uint32_t g_cmdLastMs   = 0;
+uint8_t g_lastAudio[16] = {}; // most recent non-silent packet in the window
+bool g_audioInWindow    = false;
 
 uint32_t CapNowMs() {
     return (uint32_t) std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -49,7 +51,8 @@ std::string HexPreview(const uint8_t *buf, uint32_t len, uint32_t maxBytes = 8) 
     return s;
 }
 
-// Interrupt-OUT endpoint: the prime suspect for the audio stream.
+// Interrupt-OUT endpoint: the prime suspect for the audio stream. We flag when a
+// packet carries actual (non-zero) audio vs. silence and surface the real bytes.
 void CaptureOut(const uint8_t *buf, uint32_t len) {
     std::string toast;
     {
@@ -57,13 +60,28 @@ void CaptureOut(const uint8_t *buf, uint32_t len) {
         g_outPkts++;
         g_outBytes += len;
         g_outWindow += len;
+
+        bool nonZero = false;
+        for (uint32_t i = 0; i < len; i++) {
+            if (buf[i] != 0) {
+                nonZero = true;
+                break;
+            }
+        }
+        if (nonZero) {
+            g_audioInWindow = true;
+            memcpy(g_lastAudio, buf, std::min<uint32_t>(len, 16));
+        }
+
         const uint32_t now = CapNowMs();
         if (now - g_outLastMs > 1000) {
-            toast      = std::format("Audio OUT: {} pkts, {} KB, ~{} B/s, last {}B: {}",
-                                     g_outPkts, (uint32_t) (g_outBytes / 1024), g_outWindow, len,
-                                     HexPreview(buf, len));
-            g_outWindow = 0;
-            g_outLastMs = now;
+            std::string hex = g_audioInWindow ? HexPreview(g_lastAudio, 16, 16) : std::string("(all zero)");
+            toast           = std::format("Audio OUT: {} KB, ~{} B/s [{}]: {}",
+                                          (uint32_t) (g_outBytes / 1024), g_outWindow,
+                                          g_audioInWindow ? "AUDIO" : "silence", hex);
+            g_outWindow     = 0;
+            g_outLastMs     = now;
+            g_audioInWindow = false;
         }
     }
     if (!toast.empty()) {

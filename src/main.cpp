@@ -347,15 +347,20 @@ ON_APPLICATION_REQUESTS_EXIT() {
 }
 
 ON_ACQUIRED_FOREGROUND() {
-    // Resume passthrough USB I/O (do NOT re-init the stack here — see below).
-    PhysicalPortal::Resume();
+    // Fully re-establish the portal connection on resume. The USB handle goes
+    // stale across the HOME-menu suspend, so a simple "unpause" leaves us with a
+    // dead handle; a clean Stop()+Start() re-runs the exact path that works on a
+    // fresh launch. Stop() is safe here because the worker is idle (paused), not
+    // blocked in a USB read.
+    PhysicalPortal::Stop();
+    PhysicalPortal::Start();
     FireAttachCallbacks();
 }
 
 ON_RELEASE_FOREGROUND() {
     FireDetachCallbacks();
     // Just pause the worker; tearing the real USB stack down / joining the worker
-    // during the HOME-menu transition crashes the console, so the full
-    // Stop()/teardown only happens on application exit.
+    // during the HOME-menu transition crashes the console. The real Stop() now
+    // happens on the way back in (ON_ACQUIRED_FOREGROUND).
     PhysicalPortal::Pause();
 }
