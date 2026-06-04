@@ -574,7 +574,14 @@ void InitNotifications() {
     s_notifyInit = (NotificationModule_InitLibrary() == NOTIFICATION_MODULE_RESULT_SUCCESS);
     if (!s_notifyInit) {
         DEBUG_FUNCTION_LINE_WARN("NotificationModule not available; debug pop-ups disabled");
+        return;
     }
+    // The default fade-out is ~2s, far too short to read diagnostic toasts.
+    // Make our pop-ups linger so they can actually be read/photographed.
+    NotificationModule_SetDefaultValue(NOTIFICATION_MODULE_NOTIFICATION_TYPE_INFO,
+                                       NOTIFICATION_MODULE_DEFAULT_OPTION_DURATION_BEFORE_FADE_OUT, 15.0f);
+    NotificationModule_SetDefaultValue(NOTIFICATION_MODULE_NOTIFICATION_TYPE_ERROR,
+                                       NOTIFICATION_MODULE_DEFAULT_OPTION_DURATION_BEFORE_FADE_OUT, 15.0f);
 }
 
 void DeinitNotifications() {
