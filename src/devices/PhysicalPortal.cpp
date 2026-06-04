@@ -50,6 +50,7 @@ struct WriteReq {
 std::atomic<bool> s_running{false};
 std::atomic<bool> s_haveHandle{false};
 std::atomic<bool> s_writebackEnabled{false};
+std::atomic<bool> s_paused{false};
 std::atomic<uint32_t> s_handle{0};
 
 std::thread s_worker;
@@ -312,6 +313,7 @@ void DrainWrites(uint32_t handle) {
             verified[w.slot] = VerifySlotUid(handle, w.slot) ? 1 : 0;
             if (verified[w.slot] == 0) {
                 DEBUG_FUNCTION_LINE_WARN("Skipping physical write to slot %d: figure UID changed or absent", w.slot);
+                NotifyError(std::format("Write-back skipped (slot {}): figure UID check failed", w.slot));
             }
         }
         if (verified[w.slot] != 1) {
@@ -415,6 +417,11 @@ void WorkerThread() {
     uint32_t lastBeatMs = NowMs();
 
     while (s_running.load()) {
+        if (s_paused.load()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            continue;
+        }
+
         if (!s_haveHandle.load()) {
             // Heartbeat so the on-screen debug view shows we're stuck waiting for
             // the physical portal to be discovered by the real USB stack, and
@@ -438,6 +445,13 @@ void WorkerThread() {
         lastBeatMs           = NowMs();
 
         while (s_running.load() && s_haveHandle.load()) {
+            // While paused (app in background / HOME menu), do no USB I/O at all,
+            // but keep the figures and the stack intact so we can resume cleanly.
+            if (s_paused.load()) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                continue;
+            }
+
             DrainWrites(handle);
 
             uint8_t buf[PACKET_SIZE] = {};
@@ -553,6 +567,7 @@ void Start() {
 #endif
 
     s_writebackEnabled = writeback;
+    s_paused           = false;
     s_running          = true;
     s_worker           = std::thread(WorkerThread);
 }
@@ -561,9 +576,22 @@ void Stop() {
     if (!s_running.exchange(false)) {
         return;
     }
+    s_paused = false; // make sure the worker isn't idling so it can exit & join
     if (s_worker.joinable()) {
         s_worker.join();
     }
+}
+
+void Pause() {
+    s_paused = true;
+}
+
+void Resume() {
+    s_paused = false;
+}
+
+void SetWritebackEnabled(bool enabled) {
+    s_writebackEnabled = enabled;
 }
 
 bool IsRunning() {

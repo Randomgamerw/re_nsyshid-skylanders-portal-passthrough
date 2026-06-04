@@ -43,6 +43,14 @@ void Start();
 // even if it was never started.
 void Stop();
 
+// Pause/resume the worker's USB I/O without tearing the stack down. Used around
+// HOME-menu / foreground transitions, where a full Stop() would crash.
+void Pause();
+void Resume();
+
+// Live toggle for writing save data back to physical figures.
+void SetWritebackEnabled(bool enabled);
+
 // Whether the engine worker is currently running.
 bool IsRunning();
 

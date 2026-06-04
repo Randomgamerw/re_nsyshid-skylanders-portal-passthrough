@@ -90,6 +90,7 @@ static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
         DEBUG_FUNCTION_LINE_INFO("New value in portalWriteback: %d", newValue);
         sPortalWriteback = newValue;
         WUPSStorageAPI::Store(item->identifier, sPortalWriteback);
+        PhysicalPortal::SetWritebackEnabled(newValue);
     } else if (std::string_view(PORTAL_NOTIFICATIONS_CONFIG_ID) == item->identifier) {
         DEBUG_FUNCTION_LINE_INFO("New value in portalNotifications: %d", newValue);
         sPortalNotifications = newValue;
@@ -343,11 +344,15 @@ ON_APPLICATION_REQUESTS_EXIT() {
 }
 
 ON_ACQUIRED_FOREGROUND() {
-    PhysicalPortal::Start();
+    // Resume passthrough USB I/O (do NOT re-init the stack here — see below).
+    PhysicalPortal::Resume();
     FireAttachCallbacks();
 }
 
 ON_RELEASE_FOREGROUND() {
     FireDetachCallbacks();
-    PhysicalPortal::Stop();
+    // Just pause the worker; tearing the real USB stack down / joining the worker
+    // during the HOME-menu transition crashes the console, so the full
+    // Stop()/teardown only happens on application exit.
+    PhysicalPortal::Pause();
 }
