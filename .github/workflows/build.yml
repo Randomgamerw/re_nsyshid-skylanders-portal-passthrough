@@ -31,6 +31,12 @@ jobs:
           docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_liveslot EXTRA_DEFINES=-DLIVE_SLOT_MODE
           cp re_nsyshid_liveslot.wps out/
 
+      - name: Build the audio-capture variant (.wps)
+        run: |
+          docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
+          docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_audiocapture EXTRA_DEFINES=-DAUDIO_CAPTURE_MODE
+          cp re_nsyshid_audiocapture.wps out/
+
       - name: Assemble dist
         run: mkdir -p dist/plugins && cp out/*.wps dist/plugins/
 

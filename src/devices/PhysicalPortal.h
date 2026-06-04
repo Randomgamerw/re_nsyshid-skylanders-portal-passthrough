@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <nsyshid/hid.h>
 
 //
@@ -50,6 +51,11 @@ void Resume();
 
 // Live toggle for writing save data back to physical figures.
 void SetWritebackEnabled(bool enabled);
+
+// Emit an info toast through the debug-notification path (gated by the
+// "Show Debug Notifications" toggle and overlay readiness). Used by the
+// audio-capture build to report what the game sends to the portal.
+void DebugToast(const std::string &msg);
 
 // Whether the engine worker is currently running.
 bool IsRunning();

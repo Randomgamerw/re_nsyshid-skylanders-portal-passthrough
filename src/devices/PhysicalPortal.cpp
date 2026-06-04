@@ -594,6 +594,10 @@ void SetWritebackEnabled(bool enabled) {
     s_writebackEnabled = enabled;
 }
 
+void DebugToast(const std::string &msg) {
+    Notify(msg);
+}
+
 bool IsRunning() {
     return s_running.load();
 }

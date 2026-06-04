@@ -168,6 +168,13 @@ The release ships **two `.wps` files built from this same code**. They both hook
   mark as **live** are fed from the physical portal. Other slots keep whatever
   `.sky` figure you've loaded. So you can have, say, slot 3 = a fixed figure and
   slot 1 = "whatever's on the real portal right now."
+- **`re_nsyshid_audiocapture.wps`** — **research build.** Full passthrough plus
+  instrumentation that surfaces the data the game streams to the portal (the
+  Traptanium Portal's speaker audio) which is normally discarded. With *Show
+  Debug Notifications* on, it toasts the interrupt-OUT byte rate and any
+  unhandled portal commands, to work out where/what that audio is. It doesn't
+  play anything yet — it's stage 1 of a possible "portal audio on the GamePad"
+  feature.
 
 ### Live Slot variant — how to use
 1. Install `re_nsyshid_liveslot.wps` instead of the default.

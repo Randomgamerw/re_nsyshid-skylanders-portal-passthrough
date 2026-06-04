@@ -28,7 +28,10 @@
     Mandatory plugin information.
     If not set correctly, the loader will refuse to use the plugin.
 **/
-#ifdef LIVE_SLOT_MODE
+#if defined(AUDIO_CAPTURE_MODE)
+WUPS_PLUGIN_NAME("re_nsyshid (Audio Capture)");
+WUPS_PLUGIN_DESCRIPTION("Passthrough + capture of portal audio data the game sends (research build)");
+#elif defined(LIVE_SLOT_MODE)
 WUPS_PLUGIN_NAME("re_nsyshid (Live Slot Passthrough)");
 WUPS_PLUGIN_DESCRIPTION("Emulate HID Devices + feed chosen slots live from a physical Skylanders portal");
 #else
