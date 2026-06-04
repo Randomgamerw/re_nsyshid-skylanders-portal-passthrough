@@ -157,17 +157,15 @@ SD:/wiiu/environment/aroma/plugins/re_nsyshid_passthrough.wps
 (Remove or don't use the stock `re_nsyshid.wps` at the same time to avoid two
 plugins fighting over `nsyshid`.)
 
-## Two builds (pick one)
+## Builds
 
-The release ships **two `.wps` files built from this same code**. They both hook
+The release ships two `.wps` files built from this same code. They both hook
 `nsyshid`, so **install only one at a time**:
 
-- **`re_nsyshid_passthrough.wps`** — the default. Every figure on the physical
-  portal is mirrored into the matching emulated slot, automatically.
-- **`re_nsyshid_liveslot.wps`** — same engine, but only the emulated slots you
-  mark as **live** are fed from the physical portal. Other slots keep whatever
-  `.sky` figure you've loaded. So you can have, say, slot 3 = a fixed figure and
-  slot 1 = "whatever's on the real portal right now."
+- **`re_nsyshid_passthrough.wps`** — the one you want. Figures on the physical
+  portal are mirrored into the emulated portal automatically, and you can still
+  load `.sky` dumps into other slots via **Skylander Manager** — so physical and
+  digital figures work side by side.
 - **`re_nsyshid_audiocapture.wps`** — **research build.** Full passthrough plus
   instrumentation that surfaces the data the game streams to the portal (the
   Traptanium Portal's speaker audio) which is normally discarded. With *Show
@@ -175,24 +173,6 @@ The release ships **two `.wps` files built from this same code**. They both hook
   unhandled portal commands, to work out where/what that audio is. It doesn't
   play anything yet — it's stage 1 of a possible "portal audio on the GamePad"
   feature.
-
-### Live Slot variant — how to use
-1. Install `re_nsyshid_liveslot.wps` instead of the default.
-2. In the config menu, open **Live Portal Slots** and toggle on the slot(s) you
-   want fed from the physical portal.
-3. (Optional) set fixed `.sky` figures on the other slots via **Skylander
-   Manager** as usual.
-4. Figures placed on the physical portal fill your enabled live slots in order
-   (one real figure → your first live slot, two → first two, etc.). If you mark
-   no slots live, it behaves like the default build (mirrors everything).
-
-Write-back (if enabled) still goes to the correct real figure, because each live
-figure is tagged with the physical slot it came from — not the emulated slot it's
-shown in.
-
-> Both builds get figure data from the **same physical-portal read**, which is
-> still being brought up on hardware — so until that works, the live-slot build
-> shows nothing for the same reason the default one does.
 
 ## Using it
 

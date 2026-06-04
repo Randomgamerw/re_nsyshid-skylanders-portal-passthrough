@@ -200,9 +200,6 @@ public:
     // placement, removal and write-back all line up.
     void LoadFromPhysical(uint8_t physicalSlot, uint8_t *data);
     void RemoveFromPhysical(uint8_t physicalSlot);
-    // Live-slot variant: place into emulatedSlot but tag the originating
-    // physicalSlot (the two can differ).
-    void LoadFromPhysical(uint8_t emulatedSlot, uint8_t physicalSlot, uint8_t *data);
     bool CreateSkylander(std::string pathName, uint16_t skyId, uint16_t skyVar);
     uint16_t SkylanderCRC16(uint16_t initValue, const uint8_t *buffer, uint32_t size);
     static std::map<const std::pair<const uint16_t, const uint16_t>, const char *> GetListSkylanders();

@@ -25,12 +25,6 @@ jobs:
       - name: Stash the default .wps
         run: mkdir -p out && cp re_nsyshid_passthrough.wps out/
 
-      - name: Build the live-slot variant (.wps)
-        run: |
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_liveslot EXTRA_DEFINES=-DLIVE_SLOT_MODE
-          cp re_nsyshid_liveslot.wps out/
-
       - name: Build the audio-capture variant (.wps)
         run: |
           docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
@@ -46,6 +40,12 @@ jobs:
           name: re_nsyshid_passthrough
           path: dist/*
           if-no-files-found: error
+
+      - name: Remove the retired live-slot asset from the release (if present)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset v0.4.4-passthrough re_nsyshid_liveslot.wps -y || true
 
       - name: Publish release with the .wps
         if: github.event_name != 'pull_request'
@@ -63,12 +63,12 @@ jobs:
             `nsyshid`, so they conflict if both are present). Copy your chosen
             `.wps` to `SD:/wiiu/environment/aroma/plugins/`:
 
-            - `re_nsyshid_passthrough.wps` — mirrors every figure on the physical
-              portal into the matching emulated slot (the default behaviour).
-            - `re_nsyshid_liveslot.wps` — same engine, but only the emulated slots
-              you mark "live" are fed from the physical portal; other slots keep
-              whatever `.sky` figure you set. Pick live slots under
-              **Live Portal Slots** in the config.
+            - `re_nsyshid_passthrough.wps` — the one you want. Mirrors physical
+              figures into the emulated portal; you can still load `.sky` dumps in
+              other slots, so physical and digital figures work together.
+            - `re_nsyshid_audiocapture.wps` — research build that surfaces the
+              portal audio the game streams (stage 1 of a possible GamePad-audio
+              feature). Doesn't play anything yet.
 
             `README.md` (full how-it-works, config, write-back safety and hardware
             bring-up notes) and `LICENSE` (GPLv2) are attached below, and also

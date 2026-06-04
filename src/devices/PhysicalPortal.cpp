@@ -59,33 +59,6 @@ HIDClient s_client{};
 std::queue<WriteReq> s_writeQueue;
 std::mutex s_writeMutex;
 
-#ifdef LIVE_SLOT_MODE
-// Live-slot variant: only the emulated slots the user marked "live" are fed from
-// the physical portal, and incoming real figures are assigned to them in order.
-uint16_t s_liveMask = 0;                         // bit e set => emulated slot e is live
-int8_t s_physToLive[MAX_SKYLANDERS] = {};        // physical slot -> assigned live emu slot, or -1
-
-// Pick a live emulated slot that isn't currently showing a figure.
-int PickFreeLiveSlot() {
-    for (uint8_t e = 0; e < MAX_SKYLANDERS; e++) {
-        if (!(s_liveMask & (1u << e))) {
-            continue;
-        }
-        bool occupied = false;
-        for (uint8_t p = 0; p < MAX_SKYLANDERS; p++) {
-            if (s_physToLive[p] == (int8_t) e) {
-                occupied = true;
-                break;
-            }
-        }
-        if (!occupied) {
-            return e;
-        }
-    }
-    return -1;
-}
-#endif
-
 // UID (first 4 bytes of block 0) of the figure last loaded on each physical
 // slot. Only touched by the worker thread. Used to verify, before any write,
 // that the figure on the slot is still the one we think it is.
@@ -353,46 +326,25 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
         const bool isPresent    = (code & 0x1) != 0; // ready (01) or added (11)
 
         if (isPresent && !present[slot]) {
-#ifdef LIVE_SLOT_MODE
-            const int emu = PickFreeLiveSlot();
-            if (emu < 0) {
-                continue; // no free live slot for this figure; ignore it
-            }
-#else
-            const int emu = slot;
-#endif
             Notify(std::format("Figure placed on portal (slot {})", slot));
             std::array<uint8_t, SKY_FIGURE_SIZE> data{};
             if (ReadFigure(handle, slot, data.data())) {
-                DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated slot %d", slot, emu);
-                g_skyportal.LoadFromPhysical((uint8_t) emu, slot, data.data());
+                DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated portal", slot);
+                g_skyportal.LoadFromPhysical(slot, data.data());
                 // Remember this figure's UID so write-back can confirm the same
                 // toy is still on the slot before writing to it.
                 memcpy(s_slotUid[slot].data(), data.data(), 4);
                 present[slot] = true;
-#ifdef LIVE_SLOT_MODE
-                s_physToLive[slot] = (int8_t) emu;
-#endif
-                Notify(std::format("Figure loaded into game (slot {})", emu));
+                Notify(std::format("Figure loaded into game (slot {})", slot));
             } else {
                 NotifyError(std::format("Failed to read figure (slot {})", slot));
             }
         } else if (!isPresent && present[slot]) {
-#ifdef LIVE_SLOT_MODE
-            const int emu      = s_physToLive[slot];
-            s_physToLive[slot] = -1;
-            if (emu < 0) {
-                present[slot] = false;
-                continue;
-            }
-#else
-            const int emu = slot;
-#endif
-            DEBUG_FUNCTION_LINE_INFO("Removing physical figure (slot %d) from emulated slot %d", slot, emu);
-            g_skyportal.RemoveFromPhysical((uint8_t) emu);
+            DEBUG_FUNCTION_LINE_INFO("Removing physical figure on slot %d from emulated portal", slot);
+            g_skyportal.RemoveFromPhysical(slot);
             s_slotUid[slot].fill(0);
             present[slot] = false;
-            Notify(std::format("Figure removed (slot {})", emu));
+            Notify(std::format("Figure removed (slot {})", slot));
         }
     }
 }
@@ -406,11 +358,6 @@ void WorkerThread() {
     Real_HIDSetup();
     s_client     = {};
     s_haveHandle = false;
-#ifdef LIVE_SLOT_MODE
-    for (auto &m : s_physToLive) {
-        m = -1;
-    }
-#endif
     Real_HIDAddClient(&s_client, AttachCallback);
     Notify("Passthrough: engine started, searching for portal");
 
@@ -492,15 +439,7 @@ void WorkerThread() {
         // emulated portal doesn't keep stale figures around.
         for (uint8_t slot = 0; slot < MAX_SKYLANDERS; slot++) {
             if (present[slot]) {
-#ifdef LIVE_SLOT_MODE
-                const int emu      = s_physToLive[slot];
-                s_physToLive[slot] = -1;
-                if (emu >= 0) {
-                    g_skyportal.RemoveFromPhysical((uint8_t) emu);
-                }
-#else
                 g_skyportal.RemoveFromPhysical(slot);
-#endif
                 present[slot] = false;
             }
         }
@@ -547,24 +486,6 @@ void Start() {
     if (status != ENABLED || dev != SKYLANDER || !passthrough) {
         return;
     }
-
-#ifdef LIVE_SLOT_MODE
-    // Build the live-slot mask from the per-slot toggles. If the user marked no
-    // slots live, fall back to mirroring every slot so the variant still does
-    // something sensible.
-    s_liveMask = 0;
-    for (uint8_t i = 0; i < MAX_SKYLANDERS; i++) {
-        bool live       = false;
-        std::string key = "liveSlot" + std::to_string(i);
-        WUPSStorageAPI::Get(std::string_view(key), live);
-        if (live) {
-            s_liveMask |= (1u << i);
-        }
-    }
-    if (s_liveMask == 0) {
-        s_liveMask = 0xFFFF;
-    }
-#endif
 
     s_writebackEnabled = writeback;
     s_paused           = false;
