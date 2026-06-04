@@ -168,12 +168,15 @@ int32_t AttachCallback(HIDClient * /*client*/, HIDDevice *device, HIDAttachEvent
             s_seenPid[idx] = device->pid;
         }
     }
-    if (device != nullptr && device->vid == PORTAL_VID && device->pid == PORTAL_PID) {
+    const bool isPortal = device != nullptr &&
+                          ((device->vid == PORTAL_VID && device->pid == PORTAL_PID) ||
+                           (device->vid == PORTAL_VID_WIIU && device->pid == PORTAL_PID_WIIU));
+    if (isPortal) {
         if (attach == HID_DEVICE_ATTACH) {
             s_handle     = device->handle;
             s_haveHandle = true;
-            DEBUG_FUNCTION_LINE_INFO("Physical Skylanders portal attached (handle %d)", device->handle);
-            Notify("Skylanders portal connected");
+            DEBUG_FUNCTION_LINE_INFO("Physical Skylanders portal attached (handle %d, %04X:%04X)", device->handle, device->vid, device->pid);
+            Notify(std::format("Skylanders portal connected ({:04X}:{:04X})", device->vid, device->pid));
         } else {
             s_haveHandle = false;
             DEBUG_FUNCTION_LINE_INFO("Physical Skylanders portal detached");

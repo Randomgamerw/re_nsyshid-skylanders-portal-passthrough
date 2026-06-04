@@ -27,9 +27,13 @@ int32_t Real_HIDWrite(int32_t handle, uint8_t *buffer, uint32_t bufferLength,
 
 namespace PhysicalPortal {
 
-// VID/PID of the wired Skylanders portal (SuperChargers / Trap Team / older).
-constexpr uint16_t PORTAL_VID = 0x1430;
-constexpr uint16_t PORTAL_PID = 0x0150;
+// VID/PID of the Skylanders portal. On the Wii U the portal enumerates as
+// 0x3014/0x5001 (what re_nsyshid also impersonates); 0x1430/0x0150 is how the
+// wired Wii/PC portal shows up. We accept either.
+constexpr uint16_t PORTAL_VID      = 0x1430;
+constexpr uint16_t PORTAL_PID      = 0x0150;
+constexpr uint16_t PORTAL_VID_WIIU = 0x3014;
+constexpr uint16_t PORTAL_PID_WIIU = 0x5001;
 
 // Start the passthrough engine. No-op unless the Skylander portal is being
 // emulated and passthrough is enabled in the config. Safe to call repeatedly.
