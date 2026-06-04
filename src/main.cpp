@@ -14,6 +14,7 @@
 #include "config/ConfigItemDimensionsPad.hpp"
 #include "config/ConfigItemSelectInfinity.hpp"
 #include "config/ConfigItemSelectSkylander.hpp"
+#include "devices/AudioPlayer.h"
 #include "devices/PhysicalPortal.h"
 #include "re_nsyshid.h"
 
@@ -65,6 +66,7 @@ DeviceToEmulate sEmulatedDevice  = EMULATED_DEVICE_DEFAULT_VALUE;
 bool sPortalPassthrough          = true;
 bool sPortalWriteback            = false;
 bool sPortalNotifications         = false;
+bool sPortalAudio                = false;
 
 
 void multipleValueItemChanged(ConfigItemMultipleValues *item, uint32_t newValue) {
@@ -96,6 +98,11 @@ static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
         sPortalNotifications = newValue;
         WUPSStorageAPI::Store(item->identifier, sPortalNotifications);
         PhysicalPortal::SetNotificationsEnabled(newValue);
+    } else if (std::string_view(PORTAL_AUDIO_CONFIG_ID) == item->identifier) {
+        DEBUG_FUNCTION_LINE_INFO("New value in portalAudio: %d", newValue);
+        sPortalAudio = newValue;
+        WUPSStorageAPI::Store(item->identifier, sPortalAudio);
+        AudioPlayer::SetEnabled(newValue);
     }
 }
 
@@ -203,6 +210,19 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
                                                false, notifications,
                                                boolItemChanged));
 
+        bool audio = false;
+        if ((storageRes = WUPSStorageAPI::GetOrStoreDefault(PORTAL_AUDIO_CONFIG_ID, audio,
+                                                            false)) != WUPS_STORAGE_ERROR_SUCCESS) {
+            DEBUG_FUNCTION_LINE_ERR("GetOrStoreDefault failed: %s (%d)",
+                                    WUPSStorageAPI_GetStatusStr(storageRes), storageRes);
+        }
+        sPortalAudio = audio;
+        AudioPlayer::SetEnabled(audio);
+        root.add(WUPSConfigItemBoolean::Create(PORTAL_AUDIO_CONFIG_ID,
+                                               "Play Portal Audio on GamePad",
+                                               false, audio,
+                                               boolItemChanged));
+
         auto skylanderCategory = WUPSConfigCategory::Create("Skylander Manager");
         skylanderCategory.add(WUPSConfigItemStub::Create("Press \ue002 to Remove Skylander From Slot"));
         skylanderCategory.add(WUPSConfigItemStub::Create("Press \ue003 to Create Skylander In Slot"));
@@ -275,6 +295,11 @@ INITIALIZE_PLUGIN() {
         sPortalNotifications = notifications;
         PhysicalPortal::SetNotificationsEnabled(notifications);
     }
+    bool audio = false;
+    if (WUPSStorageAPI::GetOrStoreDefault(PORTAL_AUDIO_CONFIG_ID, audio, false) == WUPS_STORAGE_ERROR_SUCCESS) {
+        sPortalAudio = audio;
+        AudioPlayer::SetEnabled(audio);
+    }
 
     deinitLogging();
 }
@@ -308,6 +333,7 @@ ON_APPLICATION_START() {
  */
 ON_APPLICATION_ENDS() {
     DEBUG_FUNCTION_LINE("ON_APPLICATION_ENDS of re_nsyshid!");
+    AudioPlayer::Shutdown();
     PhysicalPortal::Stop();
     ResetClientLibrary();
     deinitLogging();

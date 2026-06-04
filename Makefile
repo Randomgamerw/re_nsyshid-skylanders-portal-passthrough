@@ -53,7 +53,7 @@ CXXFLAGS	:= $(CFLAGS) -std=c++20
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-g $(ARCH) $(RPXSPECS) -Wl,-Map,$(notdir $*.map) $(WUPSSPECS) 
 
-LIBS	:= -lnotifications -lwups -lwut
+LIBS	:= -lnotifications -lsndcore2 -lwups -lwut
 
 ifeq ($(DEBUG),1)
 CXXFLAGS += -DDEBUG -g

@@ -188,6 +188,11 @@ The release ships two `.wps` files built from this same code. They both hook
    - **Show Debug Notifications (on-screen pop-ups)** → *false* (default). Turn
      this on to get on-screen toast pop-ups for what the plugin is doing — see
      [Debug notifications](#debug-notifications).
+   - **Play Portal Audio on GamePad** → *false* (default). The Traptanium
+     Portal's speaker audio (trapped-villain voices, etc.) is normally lost on the
+     emulated portal; turn this on to play it through the **GamePad speakers**
+     instead. Fully isolated — when off it touches no audio at all. (Newer
+     feature; if the audio is glitchy/wrong-pitch just turn it back off.)
 4. Launch Skylanders Trap Team.
 5. Put figures on the **real** portal. They show up in-game automatically — no
    file loading, no menus.

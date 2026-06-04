@@ -1,4 +1,5 @@
 #include "Skylander.h"
+#include "AudioPlayer.h"
 #include "PhysicalPortal.h"
 #include "utils/FSUtils.hpp"
 #include "utils/logger.h"
@@ -923,9 +924,13 @@ bool SkylanderUSBDevice::Read(uint8_t *buffer,
 
 bool SkylanderUSBDevice::Write(uint8_t *buffer,
                                uint32_t bufferLength) {
+    // The game streams the portal's speaker audio (raw 16-bit LE PCM) to this
+    // interrupt-OUT endpoint, which re_nsyshid otherwise ignores. Hand it to the
+    // GamePad audio player (a no-op unless the user enabled it).
+    if (buffer != nullptr && bufferLength > 0) {
+        AudioPlayer::FeedPCM(buffer, bufferLength);
+    }
 #ifdef AUDIO_CAPTURE_MODE
-    // The game writes to the interrupt-OUT endpoint here; re_nsyshid normally
-    // ignores it. Capture it — this is the most likely portal-audio channel.
     if (buffer != nullptr && bufferLength > 0) {
         CaptureOut(buffer, bufferLength);
     }
