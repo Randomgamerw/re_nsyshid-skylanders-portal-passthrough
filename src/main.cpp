@@ -32,6 +32,9 @@
 #if defined(AUDIO_CAPTURE_MODE)
 WUPS_PLUGIN_NAME("re_nsyshid (Audio Capture)");
 WUPS_PLUGIN_DESCRIPTION("Passthrough + capture of portal audio data the game sends (research build)");
+#elif defined(AUDIO_AXINIT_HOOK)
+WUPS_PLUGIN_NAME("re_nsyshid (Audio Test)");
+WUPS_PLUGIN_DESCRIPTION("Passthrough + experimental portal audio on GamePad via AX-init hook (test build)");
 #else
 WUPS_PLUGIN_NAME("re_nsyshid (Portal Passthrough)");
 WUPS_PLUGIN_DESCRIPTION("Emulate HID Devices + live passthrough from a physical Skylanders portal");

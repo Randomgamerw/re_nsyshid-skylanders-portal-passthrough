@@ -9,9 +9,14 @@
 
 #include <coreinit/cache.h>
 #include <coreinit/time.h>
+#include <coreinit/title.h>
 #include <sndcore2/core.h>
 #include <sndcore2/device.h>
 #include <sndcore2/voice.h>
+
+#ifdef AUDIO_AXINIT_HOOK
+#include <wups.h>
+#endif
 
 namespace AudioPlayer {
 
@@ -233,4 +238,35 @@ void Shutdown() {
     }
 }
 
+void OnAXInit() {
+    // Only inside a real game, and only if the user enabled audio. AX has just
+    // been initialized by the game, so voices are still free — grab one now,
+    // before the game claims them all (which is why lazy acquisition failed).
+    if ((uint32_t) (OSGetTitleID() >> 32) != 0x00050000) {
+        return;
+    }
+    if (!g_enabled.load()) {
+        return;
+    }
+    PhysicalPortal::DebugToast("Audio: AX init hooked, grabbing voice early");
+    TryInit();
+}
+
 } // namespace AudioPlayer
+
+#ifdef AUDIO_AXINIT_HOOK
+// Audio-test build only: hook the game's AX initialization so we can acquire an
+// AX voice the instant AX comes up (before the game grabs every voice).
+DECL_FUNCTION(void, AXInit) {
+    real_AXInit();
+    AudioPlayer::OnAXInit();
+}
+
+DECL_FUNCTION(void, AXInitWithParams, AXInitParams *params) {
+    real_AXInitWithParams(params);
+    AudioPlayer::OnAXInit();
+}
+
+WUPS_MUST_REPLACE(AXInit, WUPS_LOADER_LIBRARY_SNDCORE2, AXInit);
+WUPS_MUST_REPLACE(AXInitWithParams, WUPS_LOADER_LIBRARY_SNDCORE2, AXInitWithParams);
+#endif

@@ -25,4 +25,8 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes);
 // Free the AX voice / callback. Call on application exit.
 void Shutdown();
 
+// Called right after the game initializes AX (from the AX-init hook in the
+// audio-test build), when voices are still free, to grab one early.
+void OnAXInit();
+
 } // namespace AudioPlayer
