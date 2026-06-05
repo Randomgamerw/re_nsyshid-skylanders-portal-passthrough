@@ -112,8 +112,11 @@ void TryInit() {
     }
     g_lastTryMs = now;
 
-    AXVoice *v = AXAcquireVoice(16, nullptr, nullptr);
+    // Highest priority so AX gives us a voice even if it has to drop a free/
+    // low-priority one (some games hold most voices).
+    AXVoice *v = AXAcquireVoice(31, nullptr, nullptr);
     if (v == nullptr) {
+        PhysicalPortal::DebugToast("Audio: AXAcquireVoice failed (no voice available)");
         return;
     }
 
@@ -179,7 +182,19 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
         return;
     }
     TryInit();
+
+    // Throttled status, shown whether or not the voice was acquired, so we can
+    // tell "toggle on but no AX voice" from "playing".
+    const uint32_t now = NowMs();
+    const bool statusDue = (now - g_lastStatusMs.load(std::memory_order_relaxed)) > 2000;
+    if (statusDue) {
+        g_lastStatusMs.store(now, std::memory_order_relaxed);
+    }
+
     if (!g_ready.load()) {
+        if (statusDue) {
+            PhysicalPortal::DebugToast("Audio: ON, but no AX voice acquired yet");
+        }
         return;
     }
 
@@ -198,12 +213,9 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
     }
     g_fifoHead.store(head, std::memory_order_release);
 
-    // Throttled status so we can tell if the voice is actually rendering. If
-    // "play" advances between toasts the voice is playing (then silence is a
-    // routing/volume issue); if it stays put, the voice isn't rendering.
-    const uint32_t now = NowMs();
-    if (now - g_lastStatusMs.load(std::memory_order_relaxed) > 2000) {
-        g_lastStatusMs.store(now, std::memory_order_relaxed);
+    // If "play" advances between toasts the voice is rendering (so any remaining
+    // silence is routing/volume); if it stays put, the voice isn't playing.
+    if (statusDue) {
         const uint32_t depth = (g_fifoHead.load() - g_fifoTail.load()) & FIFO_MASK;
         PhysicalPortal::DebugToast(std::format("Audio: play={} fifo={}", g_playOffset.load(), depth));
     }
