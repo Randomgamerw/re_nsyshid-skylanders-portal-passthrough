@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <format>
 #include <mutex>
 
 #include <coreinit/cache.h>
@@ -47,6 +48,11 @@ int16_t g_fifo[FIFO_SAMPLES] = {};
 std::atomic<uint32_t> g_fifoHead{0};
 std::atomic<uint32_t> g_fifoTail{0};
 
+// Diagnostics: last play offset seen by the frame callback (so we can tell if
+// the voice is actually rendering) and a throttle for the status toast.
+std::atomic<uint32_t> g_playOffset{0};
+std::atomic<uint32_t> g_lastStatusMs{0};
+
 inline int16_t bswap16(int16_t v) {
     uint16_t u = (uint16_t) v;
     return (int16_t) ((u >> 8) | (u << 8));
@@ -66,6 +72,7 @@ void FrameCallback() {
     AXVoiceOffsets offsets;
     AXGetVoiceOffsets(g_voice, &offsets);
     const uint32_t play = offsets.currentOffset & RING_MASK;
+    g_playOffset.store(play, std::memory_order_relaxed);
 
     uint32_t tail       = g_fifoTail.load(std::memory_order_relaxed);
     const uint32_t head = g_fifoHead.load(std::memory_order_acquire);
@@ -125,11 +132,18 @@ void TryInit() {
     ve.delta         = 0;
     AXSetVoiceVe(v, &ve);
 
-    // Route to the GamePad (DRC) speakers only.
-    AXVoiceDeviceMixData mix = {};
-    mix.bus[0].volume        = 0x8000;
-    mix.bus[0].delta         = 0;
-    AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_DRC, 0, &mix);
+    // AXSetVoiceDeviceMix reads an array of mix data, one entry per device
+    // channel (0/1 = left/right). Passing a single struct (as before) left the
+    // right channel reading out of bounds. Provide a safe-sized, zeroed array and
+    // set both channels to full volume.
+    AXVoiceDeviceMixData mix[6] = {};
+    mix[0].bus[0].volume        = 0x8000;
+    mix[1].bus[0].volume        = 0x8000;
+    // GamePad (DRC) is the target. Also route to the TV for this diagnostic build
+    // so we can confirm the audio pipeline works at all; will be DRC-only once
+    // confirmed.
+    AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_DRC, 0, mix);
+    AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_TV, 0, mix);
 
     AXVoiceOffsets offsets = {};
     offsets.dataType       = AX_VOICE_FORMAT_LPCM16;
@@ -183,6 +197,16 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
         head             = next;
     }
     g_fifoHead.store(head, std::memory_order_release);
+
+    // Throttled status so we can tell if the voice is actually rendering. If
+    // "play" advances between toasts the voice is playing (then silence is a
+    // routing/volume issue); if it stays put, the voice isn't rendering.
+    const uint32_t now = NowMs();
+    if (now - g_lastStatusMs.load(std::memory_order_relaxed) > 2000) {
+        g_lastStatusMs.store(now, std::memory_order_relaxed);
+        const uint32_t depth = (g_fifoHead.load() - g_fifoTail.load()) & FIFO_MASK;
+        PhysicalPortal::DebugToast(std::format("Audio: play={} fifo={}", g_playOffset.load(), depth));
+    }
 }
 
 void Shutdown() {
