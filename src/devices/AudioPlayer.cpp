@@ -56,6 +56,7 @@ std::atomic<uint32_t> g_lastStatusMs{0};
 // AX setup steps completed before it stalled (see SetupVoice).
 std::atomic<int32_t> g_lastAcqResult{0};
 std::atomic<int32_t> g_setupStage{0};
+std::atomic<int32_t> g_axInit{-1}; // -1=unchecked 0=AX not initialized 1=initialized
 
 // The AX voice must be configured from a normal cafe thread, not from
 // re_nsyshid's HID write thread (where AXVoiceBegin can block/fault). We spin up
@@ -106,15 +107,27 @@ void FrameCallback() {
 // normal cafe-thread context), which is why AXVoiceBegin/End and friends are
 // safe here but were not on the HID write thread. g_setupStage is bumped after
 // each step so a stall shows up in the status toast.
-void SetupVoice() {
+bool SetupVoice() {
     g_setupStage.store(1, std::memory_order_relaxed);
 
+    // If the game's AX isn't up yet, there's nothing to acquire from. Report it
+    // and let the caller retry shortly.
+    if (!AXIsInit()) {
+        g_axInit.store(0, std::memory_order_relaxed);
+        return false;
+    }
+    g_axInit.store(1, std::memory_order_relaxed);
+
     // Highest priority so AX gives us a voice even if it has to drop a free/
-    // low-priority one (some games hold most voices).
+    // low-priority one (some games hold most voices). Fall back to a low priority
+    // in case high-priority stealing is refused.
     AXVoice *v = AXAcquireVoice(31, nullptr, nullptr);
     if (v == nullptr) {
+        v = AXAcquireVoice(1, nullptr, nullptr);
+    }
+    if (v == nullptr) {
         g_lastAcqResult.store(-1, std::memory_order_relaxed);
-        return;
+        return false;
     }
     g_lastAcqResult.store(1, std::memory_order_relaxed);
     g_setupStage.store(2, std::memory_order_relaxed);
@@ -172,10 +185,18 @@ void SetupVoice() {
 
     DEBUG_FUNCTION_LINE_INFO("Portal audio: AX voice acquired, playing on GamePad");
     PhysicalPortal::DebugToast("Portal audio: GamePad voice active");
+    return true;
 }
 
 int SetupThreadEntry(int /*argc*/, const char ** /*argv*/) {
-    SetupVoice();
+    // Retry for a while: AX may not be up the instant the first portal write
+    // arrives, and a voice the game is hoarding may free up shortly after.
+    for (int i = 0; i < 120 && g_enabled.load() && !g_ready.load(); i++) {
+        if (SetupVoice()) {
+            break;
+        }
+        OSSleepTicks(OSMillisecondsToTicks(500));
+    }
     return 0;
 }
 
@@ -218,8 +239,9 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
 
     if (!g_ready.load()) {
         if (statusDue) {
-            PhysicalPortal::DebugToast(std::format("Audio: no AX voice (stage={} acq={})",
-                                                   g_setupStage.load(), g_lastAcqResult.load()));
+            PhysicalPortal::DebugToast(std::format("Audio: no AX voice (axinit={} stage={} acq={})",
+                                                   g_axInit.load(), g_setupStage.load(),
+                                                   g_lastAcqResult.load()));
         }
         return;
     }
