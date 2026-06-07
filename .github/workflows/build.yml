@@ -31,12 +31,6 @@ jobs:
           docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_audiocapture EXTRA_DEFINES=-DAUDIO_CAPTURE_MODE
           cp re_nsyshid_audiocapture.wps out/
 
-      - name: Build the audio-test variant (AX-init hook) (.wps)
-        run: |
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_audiotest EXTRA_DEFINES=-DAUDIO_AXINIT_HOOK
-          cp re_nsyshid_audiotest.wps out/
-
       - name: Assemble dist
         run: mkdir -p dist/plugins && cp out/*.wps dist/plugins/
 

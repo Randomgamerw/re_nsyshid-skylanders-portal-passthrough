@@ -5,18 +5,13 @@
 #include <atomic>
 #include <cstring>
 #include <format>
-#include <mutex>
 
 #include <coreinit/cache.h>
+#include <coreinit/thread.h>
 #include <coreinit/time.h>
-#include <coreinit/title.h>
 #include <sndcore2/core.h>
 #include <sndcore2/device.h>
 #include <sndcore2/voice.h>
-
-#ifdef AUDIO_AXINIT_HOOK
-#include <wups.h>
-#endif
 
 namespace AudioPlayer {
 
@@ -37,8 +32,6 @@ constexpr uint32_t FIFO_MASK    = FIFO_SAMPLES - 1;
 
 std::atomic<bool> g_enabled{false};
 std::atomic<bool> g_ready{false};
-std::mutex g_initMutex;
-uint32_t g_lastTryMs = 0;
 
 AXVoice *g_voice = nullptr;
 
@@ -58,12 +51,18 @@ std::atomic<uint32_t> g_fifoTail{0};
 std::atomic<uint32_t> g_playOffset{0};
 std::atomic<uint32_t> g_lastStatusMs{0};
 
-// Diagnostics: how many times the AX-init hook actually fired (surfaced in the
-// gameplay status toast, since toasts during game boot are dropped before the
-// notification overlay is ready). axhook=0 at gameplay => the hook never caught
-// the game's AX init.
-std::atomic<uint32_t> g_hookFires{0};
-std::atomic<int32_t> g_lastAcqResult{0}; // 0=untried, 1=ok, -1=failed
+// Diagnostics surfaced in the gameplay status toast so we can see how far the
+// (off-thread) voice setup got. acq: 0=untried 1=ok -1=failed. stage: how many
+// AX setup steps completed before it stalled (see SetupVoice).
+std::atomic<int32_t> g_lastAcqResult{0};
+std::atomic<int32_t> g_setupStage{0};
+
+// The AX voice must be configured from a normal cafe thread, not from
+// re_nsyshid's HID write thread (where AXVoiceBegin can block/fault). We spin up
+// one dedicated worker thread the first time portal audio arrives.
+std::atomic<bool> g_setupStarted{false};
+OSThread g_setupThread;
+uint8_t g_setupStack[16 * 1024] __attribute__((aligned(16)));
 
 inline int16_t bswap16(int16_t v) {
     uint16_t u = (uint16_t) v;
@@ -103,36 +102,22 @@ void FrameCallback() {
     DCFlushRange(g_ring, sizeof(g_ring));
 }
 
-// Try to acquire and start the AX voice. The game owns AX, so by the time portal
-// audio is flowing AX is up; if acquisition fails we just retry later.
-//
-// FeedPCM (and thus this) is called concurrently from many of re_nsyshid's
-// per-write threads, so a try_lock makes sure exactly one thread ever runs the
-// AX setup at a time — acquiring multiple voices / double-registering the frame
-// callback would corrupt AX state.
-void TryInit() {
-    if (g_ready.load()) {
-        return;
-    }
-    std::unique_lock<std::mutex> lk(g_initMutex, std::try_to_lock);
-    if (!lk.owns_lock() || g_ready.load()) {
-        return;
-    }
-    const uint32_t now = NowMs();
-    if (now - g_lastTryMs < 1000) {
-        return; // don't hammer AXAcquireVoice
-    }
-    g_lastTryMs = now;
+// Acquire and start the AX voice. Runs once on the dedicated worker thread (a
+// normal cafe-thread context), which is why AXVoiceBegin/End and friends are
+// safe here but were not on the HID write thread. g_setupStage is bumped after
+// each step so a stall shows up in the status toast.
+void SetupVoice() {
+    g_setupStage.store(1, std::memory_order_relaxed);
 
     // Highest priority so AX gives us a voice even if it has to drop a free/
     // low-priority one (some games hold most voices).
     AXVoice *v = AXAcquireVoice(31, nullptr, nullptr);
     if (v == nullptr) {
         g_lastAcqResult.store(-1, std::memory_order_relaxed);
-        PhysicalPortal::DebugToast("Audio: AXAcquireVoice failed (no voice available)");
         return;
     }
     g_lastAcqResult.store(1, std::memory_order_relaxed);
+    g_setupStage.store(2, std::memory_order_relaxed);
 
     memset(g_ring, 0, sizeof(g_ring));
     DCFlushRange(g_ring, sizeof(g_ring));
@@ -141,6 +126,7 @@ void TryInit() {
     g_fifoTail.store(0);
 
     AXVoiceBegin(v);
+    g_setupStage.store(3, std::memory_order_relaxed);
 
     AXSetVoiceType(v, 0);
 
@@ -150,17 +136,16 @@ void TryInit() {
     AXSetVoiceVe(v, &ve);
 
     // AXSetVoiceDeviceMix reads an array of mix data, one entry per device
-    // channel (0/1 = left/right). Passing a single struct (as before) left the
-    // right channel reading out of bounds. Provide a safe-sized, zeroed array and
-    // set both channels to full volume.
+    // channel (0/1 = left/right). Provide a zeroed array and set both channels
+    // to full volume.
     AXVoiceDeviceMixData mix[6] = {};
     mix[0].bus[0].volume        = 0x8000;
     mix[1].bus[0].volume        = 0x8000;
-    // GamePad (DRC) is the target. Also route to the TV for this diagnostic build
-    // so we can confirm the audio pipeline works at all; will be DRC-only once
-    // confirmed.
+    // GamePad (DRC) is the target. Also route to the TV for this diagnostic
+    // build so we can confirm the audio pipeline works at all.
     AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_DRC, 0, mix);
     AXSetVoiceDeviceMix(v, AX_DEVICE_TYPE_TV, 0, mix);
+    g_setupStage.store(4, std::memory_order_relaxed);
 
     AXVoiceOffsets offsets = {};
     offsets.dataType       = AX_VOICE_FORMAT_LPCM16;
@@ -175,14 +160,40 @@ void TryInit() {
     AXSetVoiceSrcRatio(v, (float) SOURCE_RATE / 48000.0f);
 
     AXSetVoiceState(v, AX_VOICE_STATE_PLAYING);
+    g_setupStage.store(5, std::memory_order_relaxed);
 
     AXVoiceEnd(v);
+    g_setupStage.store(6, std::memory_order_relaxed);
 
     g_voice = v;
     g_ready = true;
     AXRegisterAppFrameCallback(FrameCallback);
+    g_setupStage.store(7, std::memory_order_relaxed);
+
     DEBUG_FUNCTION_LINE_INFO("Portal audio: AX voice acquired, playing on GamePad");
     PhysicalPortal::DebugToast("Portal audio: GamePad voice active");
+}
+
+int SetupThreadEntry(int /*argc*/, const char ** /*argv*/) {
+    SetupVoice();
+    return 0;
+}
+
+// Kick off the one-time voice setup on its own thread. Safe to call repeatedly
+// from the HID thread; only the first call spawns the worker.
+void RequestSetup() {
+    bool expected = false;
+    if (!g_setupStarted.compare_exchange_strong(expected, true)) {
+        return;
+    }
+    if (!OSCreateThread(&g_setupThread, SetupThreadEntry, 0, nullptr,
+                        g_setupStack + sizeof(g_setupStack), sizeof(g_setupStack),
+                        16, OS_THREAD_ATTRIB_AFFINITY_ANY)) {
+        g_setupStarted.store(false); // let a later FeedPCM retry
+        return;
+    }
+    OSSetThreadName(&g_setupThread, "PortalAudioSetup");
+    OSResumeThread(&g_setupThread);
 }
 
 } // namespace
@@ -195,10 +206,10 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
     if (!g_enabled.load() || leSamples == nullptr || lenBytes < 2) {
         return;
     }
-    TryInit();
+    RequestSetup();
 
-    // Throttled status, shown whether or not the voice was acquired, so we can
-    // tell "toggle on but no AX voice" from "playing".
+    // Throttled status, shown whether or not the voice is up yet, so we can tell
+    // "toggle on but no AX voice" from "playing".
     const uint32_t now = NowMs();
     const bool statusDue = (now - g_lastStatusMs.load(std::memory_order_relaxed)) > 2000;
     if (statusDue) {
@@ -207,8 +218,8 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
 
     if (!g_ready.load()) {
         if (statusDue) {
-            PhysicalPortal::DebugToast(std::format("Audio: no AX voice (axhook={} acq={})",
-                                                   g_hookFires.load(), g_lastAcqResult.load()));
+            PhysicalPortal::DebugToast(std::format("Audio: no AX voice (stage={} acq={})",
+                                                   g_setupStage.load(), g_lastAcqResult.load()));
         }
         return;
     }
@@ -248,41 +259,4 @@ void Shutdown() {
     }
 }
 
-void OnAXInit() {
-    // Count every time the hook fires, before any gating, so the gameplay status
-    // toast can report whether the hook caught the game's AX init at all.
-    g_hookFires.fetch_add(1, std::memory_order_relaxed);
-
-    // Only inside a real game, and only if the user enabled audio. AX has just
-    // been initialized by the game, so voices are still free — grab one now,
-    // before the game claims them all (which is why lazy acquisition failed).
-    if ((uint32_t) (OSGetTitleID() >> 32) != 0x00050000) {
-        return;
-    }
-    if (!g_enabled.load()) {
-        return;
-    }
-    PhysicalPortal::DebugToast("Audio: AX init hooked, grabbing voice early");
-    TryInit();
-}
-
 } // namespace AudioPlayer
-
-#ifdef AUDIO_AXINIT_HOOK
-// Audio-test build only: hook the game's AX initialization so we can acquire an
-// AX voice the instant AX comes up (before the game grabs every voice).
-DECL_FUNCTION(void, AXInit) {
-    real_AXInit();
-    AudioPlayer::OnAXInit();
-}
-
-DECL_FUNCTION(void, AXInitWithParams, AXInitParams *params) {
-    real_AXInitWithParams(params);
-    AudioPlayer::OnAXInit();
-}
-
-WUPS_MUST_REPLACE_FOR_PROCESS(AXInit, WUPS_LOADER_LIBRARY_SNDCORE2, AXInit,
-                              WUPS_FP_TARGET_PROCESS_GAME);
-WUPS_MUST_REPLACE_FOR_PROCESS(AXInitWithParams, WUPS_LOADER_LIBRARY_SNDCORE2, AXInitWithParams,
-                              WUPS_FP_TARGET_PROCESS_GAME);
-#endif
