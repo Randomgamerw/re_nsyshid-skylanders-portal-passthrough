@@ -58,6 +58,13 @@ std::atomic<uint32_t> g_fifoTail{0};
 std::atomic<uint32_t> g_playOffset{0};
 std::atomic<uint32_t> g_lastStatusMs{0};
 
+// Diagnostics: how many times the AX-init hook actually fired (surfaced in the
+// gameplay status toast, since toasts during game boot are dropped before the
+// notification overlay is ready). axhook=0 at gameplay => the hook never caught
+// the game's AX init.
+std::atomic<uint32_t> g_hookFires{0};
+std::atomic<int32_t> g_lastAcqResult{0}; // 0=untried, 1=ok, -1=failed
+
 inline int16_t bswap16(int16_t v) {
     uint16_t u = (uint16_t) v;
     return (int16_t) ((u >> 8) | (u << 8));
@@ -121,9 +128,11 @@ void TryInit() {
     // low-priority one (some games hold most voices).
     AXVoice *v = AXAcquireVoice(31, nullptr, nullptr);
     if (v == nullptr) {
+        g_lastAcqResult.store(-1, std::memory_order_relaxed);
         PhysicalPortal::DebugToast("Audio: AXAcquireVoice failed (no voice available)");
         return;
     }
+    g_lastAcqResult.store(1, std::memory_order_relaxed);
 
     memset(g_ring, 0, sizeof(g_ring));
     DCFlushRange(g_ring, sizeof(g_ring));
@@ -198,7 +207,8 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
 
     if (!g_ready.load()) {
         if (statusDue) {
-            PhysicalPortal::DebugToast("Audio: ON, but no AX voice acquired yet");
+            PhysicalPortal::DebugToast(std::format("Audio: no AX voice (axhook={} acq={})",
+                                                   g_hookFires.load(), g_lastAcqResult.load()));
         }
         return;
     }
@@ -239,6 +249,10 @@ void Shutdown() {
 }
 
 void OnAXInit() {
+    // Count every time the hook fires, before any gating, so the gameplay status
+    // toast can report whether the hook caught the game's AX init at all.
+    g_hookFires.fetch_add(1, std::memory_order_relaxed);
+
     // Only inside a real game, and only if the user enabled audio. AX has just
     // been initialized by the game, so voices are still free — grab one now,
     // before the game claims them all (which is why lazy acquisition failed).
