@@ -110,13 +110,10 @@ void FrameCallback() {
 bool SetupVoice() {
     g_setupStage.store(1, std::memory_order_relaxed);
 
-    // If the game's AX isn't up yet, there's nothing to acquire from. Report it
-    // and let the caller retry shortly.
-    if (!AXIsInit()) {
-        g_axInit.store(0, std::memory_order_relaxed);
-        return false;
-    }
-    g_axInit.store(1, std::memory_order_relaxed);
+    // Record whether AX reports itself initialized, but try to acquire anyway:
+    // on this game AXIsInit() reads false even during gameplay, so it may be an
+    // unreliable signal across the game's sound-library split.
+    g_axInit.store(AXIsInit() ? 1 : 0, std::memory_order_relaxed);
 
     // Highest priority so AX gives us a voice even if it has to drop a free/
     // low-priority one (some games hold most voices). Fall back to a low priority
