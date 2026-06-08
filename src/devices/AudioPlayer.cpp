@@ -58,6 +58,17 @@ std::atomic<int32_t> g_lastAcqResult{0};
 std::atomic<int32_t> g_setupStage{0};
 std::atomic<int32_t> g_axInit{-1}; // -1=unchecked 0=AX not initialized 1=initialized
 
+// Decisive diagnostics for the final-mix approach:
+//  - g_fmixFires: how many times AX has invoked our DRC final-mix callback. >0
+//    means our plugin's AX is connected to the game's live audio output (so we
+//    can inject samples there without needing to acquire a voice).
+//  - g_audioPkts: how many 64-byte interrupt writes we've seen. Per Dolphin's
+//    portal emulation, audio is the only interrupt request longer than 32 bytes,
+//    so >0 means the game really is streaming portal audio over USB.
+std::atomic<uint32_t> g_fmixFires{0};
+std::atomic<uint32_t> g_audioPkts{0};
+std::atomic<bool> g_fmixRegistered{false};
+
 // The AX voice must be configured from a normal cafe thread, not from
 // re_nsyshid's HID write thread (where AXVoiceBegin can block/fault). We spin up
 // one dedicated worker thread the first time portal audio arrives.
@@ -185,7 +196,20 @@ bool SetupVoice() {
     return true;
 }
 
+// AX invokes this during the GamePad (DRC) device final mix, on the AX thread.
+// For now it only proves reachability by counting invocations; sample injection
+// into the mix buffer comes next once we know the callback actually fires.
+void DeviceFinalMixCb(void * /*mixData*/) {
+    g_fmixFires.fetch_add(1, std::memory_order_relaxed);
+}
+
 int SetupThreadEntry(int /*argc*/, const char ** /*argv*/) {
+    // Register a GamePad final-mix callback once. If AX ever calls it, our plugin
+    // can reach the game's live audio output (no voice acquisition required).
+    if (!g_fmixRegistered.exchange(true)) {
+        AXRegisterDeviceFinalMixCallback(AX_DEVICE_TYPE_DRC, DeviceFinalMixCb);
+    }
+
     // Retry for a while: AX may not be up the instant the first portal write
     // arrives, and a voice the game is hoarding may free up shortly after.
     for (int i = 0; i < 120 && g_enabled.load() && !g_ready.load(); i++) {
@@ -226,8 +250,15 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
     }
     RequestSetup();
 
-    // Throttled status, shown whether or not the voice is up yet, so we can tell
-    // "toggle on but no AX voice" from "playing".
+    // Only 64-byte interrupt writes carry audio; 32-byte writes are status/command
+    // packets (per Dolphin's portal emulation, audio is the only interrupt request
+    // longer than 32 bytes). Count the real audio packets for diagnostics.
+    const bool isAudio = (lenBytes == 64);
+    if (isAudio) {
+        g_audioPkts.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    // Throttled status, shown whether or not the voice is up yet.
     const uint32_t now = NowMs();
     const bool statusDue = (now - g_lastStatusMs.load(std::memory_order_relaxed)) > 2000;
     if (statusDue) {
@@ -236,11 +267,15 @@ void FeedPCM(const uint8_t *leSamples, uint32_t lenBytes) {
 
     if (!g_ready.load()) {
         if (statusDue) {
-            PhysicalPortal::DebugToast(std::format("Audio: no AX voice (axinit={} stage={} acq={})",
-                                                   g_axInit.load(), g_setupStage.load(),
-                                                   g_lastAcqResult.load()));
+            PhysicalPortal::DebugToast(std::format("Audio: fmix={} apkts={} axinit={} acq={}",
+                                                   g_fmixFires.load(), g_audioPkts.load(),
+                                                   g_axInit.load(), g_lastAcqResult.load()));
         }
         return;
+    }
+
+    if (!isAudio) {
+        return; // don't feed status/command packets into the audio FIFO
     }
 
     const uint32_t n    = lenBytes / 2;
