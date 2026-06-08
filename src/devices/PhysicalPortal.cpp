@@ -106,6 +106,17 @@ void NotifyError(const std::string &msg) {
     }
 }
 
+// Verbose passthrough/diagnostic chatter (engine status, portal connect/
+// disconnect, raw packet dumps). Off by default so the on-screen readout stays
+// clean -- only figure place/remove, figure writes, and audio toasts show. Flip
+// to true to bring the diagnostics back.
+static bool s_verboseToasts = false;
+void NotifyVerbose(const std::string &msg) {
+    if (s_verboseToasts) {
+        Notify(msg);
+    }
+}
+
 // Diagnostics: report which USB devices the real stack has handed us. Answers
 // "is the portal even enumerated, and under what VID:PID?" at a glance.
 void EmitSeenDevices() {
@@ -151,11 +162,11 @@ int32_t AttachCallback(HIDClient * /*client*/, HIDDevice *device, HIDAttachEvent
             s_handle     = device->handle;
             s_haveHandle = true;
             DEBUG_FUNCTION_LINE_INFO("Physical Skylanders portal attached (handle %d, %04X:%04X)", device->handle, device->vid, device->pid);
-            Notify(std::format("Skylanders portal connected ({:04X}:{:04X})", device->vid, device->pid));
+            NotifyVerbose(std::format("Skylanders portal connected ({:04X}:{:04X})", device->vid, device->pid));
         } else {
             s_haveHandle = false;
             DEBUG_FUNCTION_LINE_INFO("Physical Skylanders portal detached");
-            Notify("Skylanders portal disconnected");
+            NotifyVerbose("Skylanders portal disconnected");
         }
         return 1;
     }
@@ -340,7 +351,7 @@ void WorkerThread() {
     s_client     = {};
     s_haveHandle = false;
     Real_HIDAddClient(&s_client, AttachCallback);
-    Notify("Passthrough: engine started, searching for portal");
+    NotifyVerbose("Passthrough: engine started, searching for portal");
 
     uint32_t lastBeatMs = NowMs();
 
@@ -355,8 +366,10 @@ void WorkerThread() {
             // the physical portal to be discovered by the real USB stack, and
             // dumps the devices the stack actually reported (is the portal there?).
             if (NowMs() - lastBeatMs > 5000) {
-                Notify("Passthrough: searching for portal (none found yet)");
-                EmitSeenDevices();
+                NotifyVerbose("Passthrough: searching for portal (none found yet)");
+                if (s_verboseToasts) {
+                    EmitSeenDevices();
+                }
                 lastBeatMs = NowMs();
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -368,7 +381,7 @@ void WorkerThread() {
         present.fill(false);
 
         Activate(handle);
-        Notify("Passthrough: portal found, activating");
+        NotifyVerbose("Passthrough: portal found, activating");
         bool announcedActive = false;
         lastBeatMs           = NowMs();
 
@@ -388,7 +401,7 @@ void WorkerThread() {
                 // We have the portal but it isn't answering — points at a
                 // command-transport / read I/O problem rather than discovery.
                 if (!announcedActive && NowMs() - lastBeatMs > 5000) {
-                    Notify("Passthrough: portal found but no response (check transport)");
+                    NotifyVerbose("Passthrough: portal found but no response (check transport)");
                     lastBeatMs = NowMs();
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
@@ -396,18 +409,18 @@ void WorkerThread() {
             }
 
             if (!announcedActive) {
-                Notify("Passthrough: portal active, receiving data");
+                NotifyVerbose("Passthrough: portal active, receiving data");
                 announcedActive = true;
             }
 
             // Diagnostics: dump the raw bytes the portal sends (throttled), so we
             // can see the actual status/response format if decoding looks wrong.
-            if (NowMs() - s_lastDumpMs.load() > 1000) {
+            if (s_verboseToasts && NowMs() - s_lastDumpMs.load() > 1000) {
                 std::string h = std::format("Diag pkt[{}]:", n);
                 for (int i = 0; i < n && i < 16; i++) {
                     h += std::format(" {:02X}", buf[i]);
                 }
-                Notify(h);
+                NotifyVerbose(h);
                 s_lastDumpMs = NowMs();
             }
 
