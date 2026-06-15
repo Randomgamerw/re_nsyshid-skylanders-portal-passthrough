@@ -3,6 +3,10 @@
 #include "Skylander.h"
 #include "re_nsyshid.h"
 #include "utils/logger.h"
+#ifdef SPOOF_BUILD
+#include "FigureSpoof.h"
+#include "utils/FSUtils.hpp"
+#endif
 
 #include <array>
 #include <atomic>
@@ -321,13 +325,43 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
             std::array<uint8_t, SKY_FIGURE_SIZE> data{};
             const int failedBlock = ReadFigure(handle, slot, data.data());
             if (failedBlock < 0) {
-                DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated portal", slot);
-                g_skyportal.LoadFromPhysical(slot, data.data());
-                // Remember this figure's UID so write-back can confirm the same
-                // toy is still on the slot before writing to it.
-                memcpy(s_slotUid[slot].data(), data.data(), 4);
-                present[slot] = true;
-                Notify(std::format("Figure loaded into game (slot {})", slot));
+                bool spoofed = false;
+#ifdef SPOOF_BUILD
+                // Identify the scanned character (skyId + skyVar from block 0) and,
+                // if a replacement is mapped, load that .sky instead. Crucially the
+                // replacement is loaded as a file-figure (physicalSlot stays -1), so
+                // the game's save-writes are never forwarded to the real toy.
+                {
+                    const uint16_t skyId  = (uint16_t) data[0x10] | ((uint16_t) data[0x11] << 8);
+                    const uint16_t skyVar = (uint16_t) data[0x1C] | ((uint16_t) data[0x1D] << 8);
+                    FigureSpoof::RecordScanned(skyId, skyVar);
+                    const std::string rep = FigureSpoof::Lookup(skyId, skyVar);
+                    if (!rep.empty()) {
+                        std::array<uint8_t, SKY_FIGURE_SIZE> repData{};
+                        const int rc = FSUtils::ReadFromFile(rep.c_str(), repData.data(), repData.size());
+                        if (rc == (int) repData.size()) {
+                            g_skyportal.LoadSkylander(repData.data(), "", slot);
+                            s_slotUid[slot].fill(0); // ensure no write-back targets the real toy
+                            present[slot] = true;
+                            const std::string repName = rep.substr(rep.find_last_of('/') + 1);
+                            Notify(std::format("Replaced {} -> {} (slot {})",
+                                               g_skyportal.FindSkylander(skyId, skyVar), repName, slot));
+                            spoofed = true;
+                        } else {
+                            NotifyError(std::format("Spoof file unreadable (slot {}); loaded original", slot));
+                        }
+                    }
+                }
+#endif
+                if (!spoofed) {
+                    DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated portal", slot);
+                    g_skyportal.LoadFromPhysical(slot, data.data());
+                    // Remember this figure's UID so write-back can confirm the same
+                    // toy is still on the slot before writing to it.
+                    memcpy(s_slotUid[slot].data(), data.data(), 4);
+                    present[slot] = true;
+                    Notify(std::format("Figure loaded into game (slot {})", slot));
+                }
             } else {
                 NotifyError(std::format("Failed to read figure (slot {}) at block {}", slot, failedBlock));
             }

@@ -3,6 +3,7 @@
 */
 
 #include "ConfigItemSelectSkylander.hpp"
+#include "../devices/FigureSpoof.h"
 #include "utils/DrawUtils.hpp"
 #include "utils/FSUtils.hpp"
 #include "utils/input.h"
@@ -824,14 +825,19 @@ static bool ConfigItemSelectSkylander_callCallback(void *context) {
     saveFavorites(item);
 
     if (item->callback && !item->selectedSkylander.empty()) {
-        std::array<uint8_t, 0x10 * 0x40> fileData;
-        int ret_code = FSUtils::ReadFromFile(item->selectedSkylander.c_str(), fileData.data(), fileData.size());
-        if (ret_code == fileData.size()) {
-            if (!g_skyportal.LoadSkylander(fileData.data(), item->selectedSkylander, item->slot)) {
-                DEBUG_FUNCTION_LINE_ERR("Failed to load skylander file");
-            }
+        if (item->spoofMode) {
+            // Don't load into a slot -- just record the replacement mapping.
+            FigureSpoof::AddMappingForLastScanned(item->selectedSkylander);
         } else {
-            DEBUG_FUNCTION_LINE_ERR("Skylander file too small");
+            std::array<uint8_t, 0x10 * 0x40> fileData;
+            int ret_code = FSUtils::ReadFromFile(item->selectedSkylander.c_str(), fileData.data(), fileData.size());
+            if (ret_code == fileData.size()) {
+                if (!g_skyportal.LoadSkylander(fileData.data(), item->selectedSkylander, item->slot)) {
+                    DEBUG_FUNCTION_LINE_ERR("Failed to load skylander file");
+                }
+            } else {
+                DEBUG_FUNCTION_LINE_ERR("Skylander file too small");
+            }
         }
         item->callback(item, item->selectedSkylander.c_str(), item->slot);
         return true;
@@ -846,10 +852,17 @@ static void ConfigItemSelectSkylander_onInput(void *context, WUPSConfigSimplePad
     if ((input.buttons_d & WUPS_CONFIG_BUTTON_A) == WUPS_CONFIG_BUTTON_A) {
         enterSelectionMenu(item);
     } else if ((input.buttons_d & WUPS_CONFIG_BUTTON_X) == WUPS_CONFIG_BUTTON_X) {
-        g_skyportal.RemoveSkylander(item->slot);
-        item->selectedSkylander.clear();
+        if (item->spoofMode) {
+            // Remove the replacement mapping for the last-scanned figure.
+            FigureSpoof::ClearLastScannedMapping();
+        } else {
+            g_skyportal.RemoveSkylander(item->slot);
+            item->selectedSkylander.clear();
+        }
     } else if ((input.buttons_d & WUPS_CONFIG_BUTTON_Y) == WUPS_CONFIG_BUTTON_Y) {
-        enterCreationMenu(item);
+        if (!item->spoofMode) {
+            enterCreationMenu(item);
+        }
     }
 }
 
@@ -860,7 +873,11 @@ static bool ConfigItemSelectSkylander_isMovementAllowed(void *context) {
 static int32_t ConfigItemSelectSkylander_getCurrentValueDisplay(void *context, char *out_buf, int32_t out_size) {
     ConfigItemSelectSkylander *item = (ConfigItemSelectSkylander *) context;
 
-    strncpy(out_buf, g_skyportal.GetSkylanderFromUISlot(item->slot).c_str(), out_size);
+    if (item->spoofMode) {
+        strncpy(out_buf, FigureSpoof::Summary().c_str(), out_size);
+    } else {
+        strncpy(out_buf, g_skyportal.GetSkylanderFromUISlot(item->slot).c_str(), out_size);
+    }
     return 0;
 }
 
@@ -915,6 +932,62 @@ bool ConfigItemSelectSkylander_AddToCategory(WUPSConfigCategoryHandle cat, const
             .onInput                        = &ConfigItemSelectSkylander_onInput,
             .onDelete                       = &ConfigItemSelectSkylander_onDelete,
             //.onCloseCallback                = &ConfigItemSelectSkylander_callCallback,
+    };
+
+    WUPSConfigAPIItemOptionsV2 options = {
+            .displayName = displayName,
+            .context     = item,
+            .callbacks   = callbacks,
+    };
+
+    WUPSConfigAPIStatus err;
+    if ((err = WUPSConfigAPI_Item_Create(options, &item->handle)) != WUPSCONFIG_API_RESULT_SUCCESS) {
+        delete item;
+        return err;
+    }
+
+    if (WUPSConfigAPI_Category_AddItem(cat, item->handle) < 0) {
+        return false;
+    }
+
+    return true;
+}
+
+bool ConfigItemSelectSkylander_AddSpoofToCategory(WUPSConfigCategoryHandle cat, const char *configID, const char *displayName, const char *skylanderFolder, SkylanderSelectedCallback callback) {
+    if (!displayName || !skylanderFolder) {
+        return false;
+    }
+
+    ConfigItemSelectSkylander *item = new ConfigItemSelectSkylander;
+    if (!item) {
+        return false;
+    }
+
+    item->spoofMode = true;
+    item->callback  = callback;
+    item->rootPath  = skylanderFolder;
+    item->slot      = 0;
+
+    if (!item->rootPath.ends_with("/")) {
+        item->rootPath += "/";
+    }
+    item->currentPath       = item->rootPath;
+    item->selectedSkylander = item->rootPath;
+
+    if (configID) {
+        item->configID = strdup(configID);
+    } else {
+        item->configID = nullptr;
+    }
+
+    WUPSConfigAPIItemCallbacksV2 callbacks = {
+            .getCurrentValueDisplay         = &ConfigItemSelectSkylander_getCurrentValueDisplay,
+            .getCurrentValueSelectedDisplay = &ConfigItemSelectSkylander_getCurrentValueDisplay,
+            .onSelected                     = &ConfigItemSelectSkylander_onSelected,
+            .restoreDefault                 = &ConfigItemSelectSkylander_restoreDefault,
+            .isMovementAllowed              = &ConfigItemSelectSkylander_isMovementAllowed,
+            .onInput                        = &ConfigItemSelectSkylander_onInput,
+            .onDelete                       = &ConfigItemSelectSkylander_onDelete,
     };
 
     WUPSConfigAPIItemOptionsV2 options = {

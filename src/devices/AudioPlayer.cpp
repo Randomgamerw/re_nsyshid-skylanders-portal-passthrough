@@ -1,3 +1,7 @@
+// The experimental GamePad-audio code (AX voice / threads) is excluded entirely
+// from the Figure Spoof build so that variant stays minimal and stable.
+#ifndef SPOOF_BUILD
+
 #include "AudioPlayer.h"
 #include "PhysicalPortal.h"
 #include "utils/logger.h"
@@ -314,3 +318,5 @@ void Shutdown() {
 }
 
 } // namespace AudioPlayer
+
+#endif // SPOOF_BUILD

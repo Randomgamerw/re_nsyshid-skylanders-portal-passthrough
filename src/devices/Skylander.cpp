@@ -927,9 +927,11 @@ bool SkylanderUSBDevice::Write(uint8_t *buffer,
     // The game streams the portal's speaker audio (raw 16-bit LE PCM) to this
     // interrupt-OUT endpoint, which re_nsyshid otherwise ignores. Hand it to the
     // GamePad audio player (a no-op unless the user enabled it).
+#ifndef SPOOF_BUILD
     if (buffer != nullptr && bufferLength > 0) {
         AudioPlayer::FeedPCM(buffer, bufferLength);
     }
+#endif
 #ifdef AUDIO_CAPTURE_MODE
     if (buffer != nullptr && bufferLength > 0) {
         CaptureOut(buffer, bufferLength);

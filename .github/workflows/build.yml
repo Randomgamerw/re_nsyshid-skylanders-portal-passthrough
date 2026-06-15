@@ -31,6 +31,12 @@ jobs:
           docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_audiocapture EXTRA_DEFINES=-DAUDIO_CAPTURE_MODE
           cp re_nsyshid_audiocapture.wps out/
 
+      - name: Build the figure-spoof variant (.wps)
+        run: |
+          docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
+          docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_spoof EXTRA_DEFINES=-DSPOOF_BUILD
+          cp re_nsyshid_spoof.wps out/
+
       - name: Assemble dist
         run: mkdir -p dist/plugins && cp out/*.wps dist/plugins/
 
@@ -69,6 +75,11 @@ jobs:
             - `re_nsyshid_audiocapture.wps` — research build that surfaces the
               portal audio the game streams (stage 1 of a possible GamePad-audio
               feature). Doesn't play anything yet.
+            - `re_nsyshid_spoof.wps` — passthrough plus a **Figure Replacer**
+              (Skylanders): scan a figure in-game, then map it to a different
+              `.sky` so the game loads the replacement instead. Spoofed figures
+              are strictly read-only to the physical toy (no write-back). Excludes
+              the experimental audio code, so it's clean/stable.
 
             `README.md` (full how-it-works, config, write-back safety and hardware
             bring-up notes) and `LICENSE` (GPLv2) are attached below, and also
