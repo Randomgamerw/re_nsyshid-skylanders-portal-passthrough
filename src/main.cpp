@@ -404,7 +404,9 @@ ON_APPLICATION_START() {
  */
 ON_APPLICATION_ENDS() {
     DEBUG_FUNCTION_LINE("ON_APPLICATION_ENDS of re_nsyshid!");
+#ifndef SPOOF_BUILD
     AudioPlayer::Shutdown();
+#endif
     PhysicalPortal::Stop();
     ResetClientLibrary();
     deinitLogging();
