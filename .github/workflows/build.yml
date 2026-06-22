@@ -47,11 +47,13 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-      - name: Remove the retired live-slot asset from the release (if present)
+      - name: Remove retired/stale assets from the release (if present)
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release delete-asset v0.4.4-passthrough re_nsyshid_liveslot.wps -y || true
+        run: |
+          gh release delete-asset v0.4.4-passthrough re_nsyshid_liveslot.wps -y || true
+          gh release delete-asset v0.4.4-passthrough re_nsyshid_audiotest.wps -y || true
 
       - name: Publish release with the .wps
         if: github.event_name != 'pull_request'
@@ -65,13 +67,14 @@ jobs:
             adds live passthrough from a physical Skylanders portal into the
             emulated Trap Team portal.
 
-            **Two builds are attached — install only ONE at a time** (both hook
-            `nsyshid`, so they conflict if both are present). Copy your chosen
-            `.wps` to `SD:/wiiu/environment/aroma/plugins/`:
+            **Three builds are attached — install only ONE at a time** (they all
+            hook `nsyshid`, so they conflict if more than one is present). Copy
+            your chosen `.wps` to `SD:/wiiu/environment/aroma/plugins/`:
 
-            - `re_nsyshid_passthrough.wps` — the one you want. Mirrors physical
-              figures into the emulated portal; you can still load `.sky` dumps in
-              other slots, so physical and digital figures work together.
+            - `re_nsyshid_passthrough.wps` — the main build (and the one to use
+              for the audio test). Mirrors physical figures into the emulated
+              portal; you can still load `.sky` dumps in other slots, so physical
+              and digital figures work together.
             - `re_nsyshid_audiocapture.wps` — research build that surfaces the
               portal audio the game streams (stage 1 of a possible GamePad-audio
               feature). Doesn't play anything yet.
