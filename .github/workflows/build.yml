@@ -25,12 +25,6 @@ jobs:
       - name: Stash the default .wps
         run: mkdir -p out && cp re_nsyshid_passthrough.wps out/
 
-      - name: Build the audio-capture variant (.wps)
-        run: |
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_audiocapture EXTRA_DEFINES=-DAUDIO_CAPTURE_MODE
-          cp re_nsyshid_audiocapture.wps out/
-
       - name: Build the figure-spoof variant (.wps)
         run: |
           docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
@@ -54,6 +48,7 @@ jobs:
         run: |
           gh release delete-asset v0.4.4-passthrough re_nsyshid_liveslot.wps -y || true
           gh release delete-asset v0.4.4-passthrough re_nsyshid_audiotest.wps -y || true
+          gh release delete-asset v0.4.4-passthrough re_nsyshid_audiocapture.wps -y || true
 
       - name: Publish release with the .wps
         if: github.event_name != 'pull_request'
@@ -67,17 +62,14 @@ jobs:
             adds live passthrough from a physical Skylanders portal into the
             emulated Trap Team portal.
 
-            **Three builds are attached — install only ONE at a time** (they all
-            hook `nsyshid`, so they conflict if more than one is present). Copy
-            your chosen `.wps` to `SD:/wiiu/environment/aroma/plugins/`:
+            **Two builds are attached — install only ONE at a time** (they both
+            hook `nsyshid`, so they conflict if both are present). Copy your
+            chosen `.wps` to `SD:/wiiu/environment/aroma/plugins/`:
 
             - `re_nsyshid_passthrough.wps` — the main build (and the one to use
               for the audio test). Mirrors physical figures into the emulated
               portal; you can still load `.sky` dumps in other slots, so physical
               and digital figures work together.
-            - `re_nsyshid_audiocapture.wps` — research build that surfaces the
-              portal audio the game streams (stage 1 of a possible GamePad-audio
-              feature). Doesn't play anything yet.
             - `re_nsyshid_spoof.wps` — passthrough plus a **Figure Replacer**
               (Skylanders): scan a figure in-game, then map it to a different
               `.sky` so the game loads the replacement instead. Spoofed figures
