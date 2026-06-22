@@ -3,10 +3,8 @@
 #include "Skylander.h"
 #include "re_nsyshid.h"
 #include "utils/logger.h"
-#ifdef SPOOF_BUILD
 #include "FigureSpoof.h"
 #include "utils/FSUtils.hpp"
-#endif
 
 #include <array>
 #include <atomic>
@@ -326,7 +324,6 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
             const int failedBlock = ReadFigure(handle, slot, data.data());
             if (failedBlock < 0) {
                 bool spoofed = false;
-#ifdef SPOOF_BUILD
                 // Identify the scanned character (skyId + skyVar from block 0) and,
                 // if a replacement is mapped, load that .sky instead. Crucially the
                 // replacement is loaded as a file-figure (physicalSlot stays -1), so
@@ -352,7 +349,6 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
                         }
                     }
                 }
-#endif
                 if (!spoofed) {
                     DEBUG_FUNCTION_LINE_INFO("Loading physical figure from slot %d into emulated portal", slot);
                     g_skyportal.LoadFromPhysical(slot, data.data());

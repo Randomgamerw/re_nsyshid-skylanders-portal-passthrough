@@ -14,7 +14,6 @@
 #include "config/ConfigItemDimensionsPad.hpp"
 #include "config/ConfigItemSelectInfinity.hpp"
 #include "config/ConfigItemSelectSkylander.hpp"
-#include "devices/AudioPlayer.h"
 #include "devices/FigureSpoof.h"
 #include "devices/PhysicalPortal.h"
 #include "re_nsyshid.h"
@@ -30,16 +29,8 @@
     Mandatory plugin information.
     If not set correctly, the loader will refuse to use the plugin.
 **/
-#if defined(AUDIO_CAPTURE_MODE)
-WUPS_PLUGIN_NAME("re_nsyshid (Audio Capture)");
-WUPS_PLUGIN_DESCRIPTION("Passthrough + capture of portal audio data the game sends (research build)");
-#elif defined(SPOOF_BUILD)
-WUPS_PLUGIN_NAME("re_nsyshid (Figure Spoof)");
-WUPS_PLUGIN_DESCRIPTION("Emulate HID Devices + passthrough + figure replacer (scan one figure, load another)");
-#else
-WUPS_PLUGIN_NAME("re_nsyshid (Portal Passthrough)");
-WUPS_PLUGIN_DESCRIPTION("Emulate HID Devices + live passthrough from a physical Skylanders portal");
-#endif
+WUPS_PLUGIN_NAME("re_nsyshid (Portal Passthrough + Figure Replacer)");
+WUPS_PLUGIN_DESCRIPTION("Emulate toys-to-life portals, mirror a physical Skylanders portal, and replace scanned figures");
 WUPS_PLUGIN_VERSION(VERSION_STRING(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH));
 WUPS_PLUGIN_AUTHOR("deReeperJosh (passthrough fork)");
 WUPS_PLUGIN_LICENSE("GPLv2");
@@ -70,7 +61,6 @@ DeviceToEmulate sEmulatedDevice  = EMULATED_DEVICE_DEFAULT_VALUE;
 bool sPortalPassthrough          = true;
 bool sPortalWriteback            = false;
 bool sPortalNotifications         = false;
-bool sPortalAudio                = false;
 bool sFigureReplacer             = false;
 
 
@@ -103,14 +93,6 @@ static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
         sPortalNotifications = newValue;
         WUPSStorageAPI::Store(item->identifier, sPortalNotifications);
         PhysicalPortal::SetNotificationsEnabled(newValue);
-#ifndef SPOOF_BUILD
-    } else if (std::string_view(PORTAL_AUDIO_CONFIG_ID) == item->identifier) {
-        DEBUG_FUNCTION_LINE_INFO("New value in portalAudio: %d", newValue);
-        sPortalAudio = newValue;
-        WUPSStorageAPI::Store(item->identifier, sPortalAudio);
-        AudioPlayer::SetEnabled(newValue);
-#endif
-#ifdef SPOOF_BUILD
     } else if (std::string_view(FIGURE_REPLACER_ENABLED_CONFIG_ID) == item->identifier) {
         DEBUG_FUNCTION_LINE_INFO("New value in figureReplacerEnabled: %d", newValue);
         sFigureReplacer = newValue;
@@ -120,7 +102,6 @@ static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
         if (newValue) {
             FigureSpoof::ClearAll();
         }
-#endif
     }
 }
 
@@ -129,13 +110,11 @@ static void skylanderSelectedCallback(ConfigItemSelectSkylander *skylanders, con
     WUPSStorageAPI_StoreString(nullptr, ("currentSkylanderPath" + std::to_string(slot)).c_str(), filePath);
 }
 
-#ifdef SPOOF_BUILD
 static void spoofReplacementSelectedCallback(ConfigItemSelectSkylander *skylanders, const char *filePath, uint8_t slot) {
     DEBUG_FUNCTION_LINE_INFO("Spoof replacement selected: %s", filePath);
     // The mapping (last-scanned figure -> filePath) is recorded by the config
     // item itself in spoof mode; nothing else to do here.
 }
-#endif
 
 static void infinityToySelectedCallback(ConfigItemSelectInfinity *infinity, const char *filePath, uint8_t slot) {
     DEBUG_FUNCTION_LINE_INFO("New infinity toy selected: %d for %s", slot, filePath);
@@ -236,22 +215,6 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
                                                false, notifications,
                                                boolItemChanged));
 
-#ifndef SPOOF_BUILD
-        bool audio = false;
-        if ((storageRes = WUPSStorageAPI::GetOrStoreDefault(PORTAL_AUDIO_CONFIG_ID, audio,
-                                                            false)) != WUPS_STORAGE_ERROR_SUCCESS) {
-            DEBUG_FUNCTION_LINE_ERR("GetOrStoreDefault failed: %s (%d)",
-                                    WUPSStorageAPI_GetStatusStr(storageRes), storageRes);
-        }
-        sPortalAudio = audio;
-        AudioPlayer::SetEnabled(audio);
-        root.add(WUPSConfigItemBoolean::Create(PORTAL_AUDIO_CONFIG_ID,
-                                               "Play Portal Audio on GamePad",
-                                               false, audio,
-                                               boolItemChanged));
-#endif
-
-#ifdef SPOOF_BUILD
         // Figure Spoof / replacer (Skylanders): scan a figure in-game, then map it
         // to a replacement .sky here. Disabled => passthrough behaves normally.
         bool replacer = false;
@@ -280,7 +243,6 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
                                                         false, false,
                                                         boolItemChanged));
         root.add(std::move(spoofCategory));
-#endif
 
         auto skylanderCategory = WUPSConfigCategory::Create("Skylander Manager");
         skylanderCategory.add(WUPSConfigItemStub::Create("Press \ue002 to Remove Skylander From Slot"));
@@ -354,14 +316,6 @@ INITIALIZE_PLUGIN() {
         sPortalNotifications = notifications;
         PhysicalPortal::SetNotificationsEnabled(notifications);
     }
-#ifndef SPOOF_BUILD
-    bool audio = false;
-    if (WUPSStorageAPI::GetOrStoreDefault(PORTAL_AUDIO_CONFIG_ID, audio, false) == WUPS_STORAGE_ERROR_SUCCESS) {
-        sPortalAudio = audio;
-        AudioPlayer::SetEnabled(audio);
-    }
-#endif
-#ifdef SPOOF_BUILD
     // Restore the figure replacer state (enabled flag + saved mappings) so it's
     // active from the moment a game launches, before the config menu is opened.
     bool replacer = false;
@@ -370,7 +324,6 @@ INITIALIZE_PLUGIN() {
         FigureSpoof::SetEnabled(replacer);
     }
     FigureSpoof::Init();
-#endif
 
     deinitLogging();
 }
@@ -404,9 +357,6 @@ ON_APPLICATION_START() {
  */
 ON_APPLICATION_ENDS() {
     DEBUG_FUNCTION_LINE("ON_APPLICATION_ENDS of re_nsyshid!");
-#ifndef SPOOF_BUILD
-    AudioPlayer::Shutdown();
-#endif
     PhysicalPortal::Stop();
     ResetClientLibrary();
     deinitLogging();

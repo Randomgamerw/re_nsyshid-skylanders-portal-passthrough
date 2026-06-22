@@ -19,20 +19,11 @@ jobs:
       - name: Build the Docker image
         run: docker build -t re_nsyshid_builder .
 
-      - name: Build the default passthrough plugin (.wps)
+      - name: Build the plugin (.wps)
         run: docker run --rm -v ${PWD}:/project re_nsyshid_builder make
 
-      - name: Stash the default .wps
-        run: mkdir -p out && cp re_nsyshid_passthrough.wps out/
-
-      - name: Build the figure-spoof variant (.wps)
-        run: |
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make clean
-          docker run --rm -v ${PWD}:/project re_nsyshid_builder make TARGET=re_nsyshid_spoof EXTRA_DEFINES=-DSPOOF_BUILD
-          cp re_nsyshid_spoof.wps out/
-
       - name: Assemble dist
-        run: mkdir -p dist/plugins && cp out/*.wps dist/plugins/
+        run: mkdir -p dist/plugins && cp re_nsyshid_passthrough.wps dist/plugins/
 
       - name: Upload .wps artifacts
         uses: actions/upload-artifact@v4
@@ -49,6 +40,7 @@ jobs:
           gh release delete-asset v0.4.4-passthrough re_nsyshid_liveslot.wps -y || true
           gh release delete-asset v0.4.4-passthrough re_nsyshid_audiotest.wps -y || true
           gh release delete-asset v0.4.4-passthrough re_nsyshid_audiocapture.wps -y || true
+          gh release delete-asset v0.4.4-passthrough re_nsyshid_spoof.wps -y || true
 
       - name: Publish release with the .wps
         if: github.event_name != 'pull_request'
@@ -58,34 +50,27 @@ jobs:
           name: re_nsyshid Portal Passthrough (v0.4.4)
           body: |
             Standalone Aroma plugin: a fork of
-            [re_nsyshid](https://github.com/deReeperJosh/re_nsyshid) v0.4.4 that
-            adds live passthrough from a physical Skylanders portal into the
-            emulated Trap Team portal.
+            [re_nsyshid](https://github.com/deReeperJosh/re_nsyshid) that adds,
+            on top of the original toys-to-life emulation, **live passthrough from
+            a physical Skylanders portal** and a **Figure Replacer**.
 
-            **Two builds are attached — install only ONE at a time** (they both
-            hook `nsyshid`, so they conflict if both are present). Copy your
-            chosen `.wps` to `SD:/wiiu/environment/aroma/plugins/`:
+            Copy `re_nsyshid_passthrough.wps` to
+            `SD:/wiiu/environment/aroma/plugins/`. One build, everything included
+            (each feature is an opt-in config toggle):
 
-            - `re_nsyshid_passthrough.wps` — the main build (and the one to use
-              for the audio test). Mirrors physical figures into the emulated
-              portal; you can still load `.sky` dumps in other slots, so physical
-              and digital figures work together.
-            - `re_nsyshid_spoof.wps` — passthrough plus a **Figure Replacer**
-              (Skylanders): scan a figure in-game, then map it to a different
-              `.sky` so the game loads the replacement instead. Spoofed figures
-              are strictly read-only to the physical toy (no write-back). Excludes
-              the experimental audio code, so it's clean/stable.
+            - **Portal passthrough** — mirror a real Skylanders portal's figures
+              into the emulated portal in real time; `.sky` dumps still work in
+              other slots, so physical and digital figures coexist.
+            - **Figure Replacer** — scan a figure in-game, then map it to a
+              different `.sky` so the game loads the replacement instead. Spoofed
+              figures are strictly read-only to the physical toy (no write-back).
 
-            `README.md` (full how-it-works, config, write-back safety and hardware
-            bring-up notes) and `LICENSE` (GPLv2) are attached below, and also
-            render on the repository home page.
+            `README.md` and `LICENSE` (GPLv2) are attached below.
 
             Built automatically by CI from commit ${{ github.sha }}.
 
-            > ⚠️ The passthrough engine and docs were AI-generated and have not
-            > been verified on real hardware. It is read-only by default; treat the
-            > first run as a hardware bring-up. Both builds rely on the same
-            > physical-portal read, which is still being brought up.
+            > ⚠️ This is a pre-release testing build, not the final public
+            > release. The figure replacer is still being verified on hardware.
           files: |
             dist/plugins/*.wps
             README.md

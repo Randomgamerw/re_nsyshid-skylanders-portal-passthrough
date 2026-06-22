@@ -1,5 +1,4 @@
 #include "Skylander.h"
-#include "AudioPlayer.h"
 #include "PhysicalPortal.h"
 #include "utils/FSUtils.hpp"
 #include "utils/logger.h"
@@ -16,102 +15,7 @@
 #include <thread>
 #include <wut.h>
 
-#ifdef AUDIO_CAPTURE_MODE
-#include <chrono>
-#include <mutex>
-#endif
-
 SkylanderPortal g_skyportal;
-
-#ifdef AUDIO_CAPTURE_MODE
-// Stage 1 audio capture: surface what the game sends to the (emulated) portal
-// that re_nsyshid normally discards. The Traptanium Portal has a speaker; the
-// game streams its audio over USB and we currently throw it away. This figures
-// out *where* and *what shape* that data is, so we can later decode/play it.
-namespace {
-std::mutex g_capMutex;
-uint32_t g_outPkts     = 0;
-uint64_t g_outBytes    = 0; // mutex-protected (no 64-bit atomics on PPC)
-uint32_t g_outWindow   = 0; // bytes since last toast ~= bytes/sec
-uint32_t g_outLastMs   = 0;
-uint32_t g_cmdLastMs   = 0;
-uint8_t g_lastAudio[16] = {}; // most recent non-silent packet in the window
-bool g_audioInWindow    = false;
-
-uint32_t CapNowMs() {
-    return (uint32_t) std::chrono::duration_cast<std::chrono::milliseconds>(
-                              std::chrono::steady_clock::now().time_since_epoch())
-            .count();
-}
-
-std::string HexPreview(const uint8_t *buf, uint32_t len, uint32_t maxBytes = 8) {
-    std::string s;
-    for (uint32_t i = 0; i < len && i < maxBytes; i++) {
-        s += std::format("{:02X} ", buf[i]);
-    }
-    return s;
-}
-
-// Interrupt-OUT endpoint: the prime suspect for the audio stream. We flag when a
-// packet carries actual (non-zero) audio vs. silence and surface the real bytes.
-void CaptureOut(const uint8_t *buf, uint32_t len) {
-    std::string toast;
-    {
-        std::lock_guard<std::mutex> lk(g_capMutex);
-        g_outPkts++;
-        g_outBytes += len;
-        g_outWindow += len;
-
-        bool nonZero = false;
-        for (uint32_t i = 0; i < len; i++) {
-            if (buf[i] != 0) {
-                nonZero = true;
-                break;
-            }
-        }
-        if (nonZero) {
-            g_audioInWindow = true;
-            memcpy(g_lastAudio, buf, std::min<uint32_t>(len, 16));
-        }
-
-        const uint32_t now = CapNowMs();
-        if (now - g_outLastMs > 1000) {
-            std::string hex = g_audioInWindow ? HexPreview(g_lastAudio, 16, 16) : std::string("(all zero)");
-            toast           = std::format("Audio OUT: {} KB, ~{} B/s [{}]: {}",
-                                          (uint32_t) (g_outBytes / 1024), g_outWindow,
-                                          g_audioInWindow ? "AUDIO" : "silence", hex);
-            g_outWindow     = 0;
-            g_outLastMs     = now;
-            g_audioInWindow = false;
-        }
-    }
-    if (!toast.empty()) {
-        DEBUG_FUNCTION_LINE_INFO("%s", toast.c_str());
-        PhysicalPortal::DebugToast(toast);
-    }
-}
-
-// A portal command we don't otherwise handle (possible audio control channel).
-void CaptureCmd(const uint8_t *buf, uint32_t len) {
-    std::string toast;
-    {
-        std::lock_guard<std::mutex> lk(g_capMutex);
-        const uint32_t now = CapNowMs();
-        if (now - g_cmdLastMs > 1000) {
-            toast      = std::format("Portal cmd '{}' ({}B): {}",
-                                     (buf[0] >= 0x20 && buf[0] < 0x7F) ? (char) buf[0] : '?', len,
-                                     HexPreview(buf, len, 12));
-            g_cmdLastMs = now;
-        }
-    }
-    if (!toast.empty()) {
-        DEBUG_FUNCTION_LINE_INFO("%s", toast.c_str());
-        PhysicalPortal::DebugToast(toast);
-    }
-}
-} // namespace
-#endif
-
 
 const std::map<const std::pair<const uint16_t, const uint16_t>, const char *>
         s_listSkylanders = {
@@ -924,24 +828,17 @@ bool SkylanderUSBDevice::Read(uint8_t *buffer,
 
 bool SkylanderUSBDevice::Write(uint8_t *buffer,
                                uint32_t bufferLength) {
-    // The game streams the portal's speaker audio (raw 16-bit LE PCM) to this
-    // interrupt-OUT endpoint, which re_nsyshid otherwise ignores. Hand it to the
-    // GamePad audio player (a no-op unless the user enabled it).
-#ifndef SPOOF_BUILD
-    if (buffer != nullptr && bufferLength > 0) {
-        AudioPlayer::FeedPCM(buffer, bufferLength);
-    }
-#endif
-#ifdef AUDIO_CAPTURE_MODE
-    if (buffer != nullptr && bufferLength > 0) {
-        CaptureOut(buffer, bufferLength);
-    }
-#endif
+    // Interrupt-OUT writes from the game (status/command packets and the portal's
+    // speaker-audio stream). re_nsyshid has nothing to do with them, so they're
+    // simply accepted and discarded.
+    (void) buffer;
+    (void) bufferLength;
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
     return true;
 }
 
 void SkylanderPortal::ControlTransfer(uint8_t *buf, uint32_t length) {
+    (void) length; // no longer used since audio-capture was removed
     std::array<uint8_t, 64> interruptResponse = {};
     switch (buf[0]) {
         case 'A': {
@@ -985,11 +882,7 @@ void SkylanderPortal::ControlTransfer(uint8_t *buf, uint32_t length) {
             break;
         }
         case 'V': {
-#ifdef AUDIO_CAPTURE_MODE
-            // 'V' is an unhandled, no-response command — a candidate audio/voice
-            // control channel, so capture it.
-            CaptureCmd(buf, length);
-#endif
+            // Unhandled, no-response command.
             break;
         }
         case 'W': {
@@ -999,10 +892,6 @@ void SkylanderPortal::ControlTransfer(uint8_t *buf, uint32_t length) {
             break;
         }
         default:
-#ifdef AUDIO_CAPTURE_MODE
-            // Any command we don't recognise — could carry audio.
-            CaptureCmd(buf, length);
-#endif
             break;
     }
     if (interruptResponse[0] != 0) {

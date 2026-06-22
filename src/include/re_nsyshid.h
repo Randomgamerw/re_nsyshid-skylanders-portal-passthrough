@@ -5,7 +5,6 @@
 #define PORTAL_PASSTHROUGH_CONFIG_ID            "portalPassthrough"
 #define PORTAL_WRITEBACK_CONFIG_ID              "portalWriteback"
 #define PORTAL_NOTIFICATIONS_CONFIG_ID          "portalNotifications"
-#define PORTAL_AUDIO_CONFIG_ID                  "portalAudio"
 #define FIGURE_REPLACER_ENABLED_CONFIG_ID       "figureReplacerEnabled"
 #define FIGURE_SPOOF_MAP_CONFIG_ID              "figureSpoofMap"
 #define FIGURE_SPOOF_CLEAR_CONFIG_ID            "figureSpoofClear"
