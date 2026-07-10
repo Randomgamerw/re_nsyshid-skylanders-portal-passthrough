@@ -337,12 +337,19 @@ void HandleStatus(uint32_t handle, const uint8_t *buf, std::array<bool, MAX_SKYL
                         std::array<uint8_t, SKY_FIGURE_SIZE> repData{};
                         const int rc = FSUtils::ReadFromFile(rep.c_str(), repData.data(), repData.size());
                         if (rc == (int) repData.size()) {
-                            g_skyportal.LoadSkylander(repData.data(), "", slot);
+                            // Load with the replacement's file path so the game's
+                            // progress persists into the replacement .sky (never
+                            // the physical toy, which stays untouched).
+                            g_skyportal.LoadSkylander(repData.data(), rep, slot);
                             s_slotUid[slot].fill(0); // ensure no write-back targets the real toy
                             present[slot] = true;
-                            const std::string repName = rep.substr(rep.find_last_of('/') + 1);
+                            // Decode the replacement's identity from its actual
+                            // bytes so a bad/blank file is visible at a glance.
+                            const uint16_t repId  = (uint16_t) repData[0x10] | ((uint16_t) repData[0x11] << 8);
+                            const uint16_t repVar = (uint16_t) repData[0x1C] | ((uint16_t) repData[0x1D] << 8);
                             Notify(std::format("Replaced {} -> {} (slot {})",
-                                               g_skyportal.FindSkylander(skyId, skyVar), repName, slot));
+                                               g_skyportal.FindSkylander(skyId, skyVar),
+                                               g_skyportal.FindSkylander(repId, repVar), slot));
                             spoofed = true;
                         } else {
                             NotifyError(std::format("Spoof file unreadable (slot {}); loaded original", slot));
