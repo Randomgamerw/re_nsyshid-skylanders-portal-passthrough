@@ -1024,8 +1024,17 @@ void SkylanderPortal::WriteBlock(uint8_t skyNum, uint8_t block,
         replyBuf[1] = (0x10 | skyNum);
         memcpy(skylander.data.data() + (block * SKY_BLOCK_SIZE), toWriteBuf, SKY_BLOCK_SIZE);
         DEBUG_FUNCTION_LINE("Skylander After Block: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", skylander.data[block * SKY_BLOCK_SIZE], skylander.data[(block * SKY_BLOCK_SIZE) + 1], skylander.data[(block * SKY_BLOCK_SIZE) + 2], skylander.data[(block * SKY_BLOCK_SIZE) + 3], skylander.data[(block * SKY_BLOCK_SIZE) + 4], skylander.data[(block * SKY_BLOCK_SIZE) + 5], skylander.data[(block * SKY_BLOCK_SIZE) + 6], skylander.data[(block * SKY_BLOCK_SIZE) + 7], skylander.data[(block * SKY_BLOCK_SIZE) + 8], skylander.data[(block * SKY_BLOCK_SIZE) + 9], skylander.data[(block * SKY_BLOCK_SIZE) + 10], skylander.data[(block * SKY_BLOCK_SIZE) + 11], skylander.data[(block * SKY_BLOCK_SIZE) + 12], skylander.data[(block * SKY_BLOCK_SIZE) + 13], skylander.data[(block * SKY_BLOCK_SIZE) + 14], skylander.data[(block * SKY_BLOCK_SIZE) + 15]);
-        // Surface the game's save activity in the on-screen debug view.
-        PhysicalPortal::NotifyGameWrite(skyNum);
+        // Surface the game's save activity in the on-screen debug view. The game
+        // addresses figures by internal index (skyNum), which always reads as
+        // "slot 0" for the first figure -- map it back to the UI slot instead.
+        uint8_t uiSlot = skyNum;
+        for (uint8_t i = 0; i < MAX_SKYLANDERS; i++) {
+            if (m_skylanderUIPositions[i] && m_skylanderUIPositions[i].value() == skyNum) {
+                uiSlot = i;
+                break;
+            }
+        }
+        PhysicalPortal::NotifyGameWrite(uiSlot);
         // If this figure is mirrored from a physical figure, forward the write
         // to the real portal so save data ends up on the actual toy. Pass the
         // figure's UID (block 0, bytes 0-3) so the worker can confirm the same
