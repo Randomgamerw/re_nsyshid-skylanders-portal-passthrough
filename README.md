@@ -49,7 +49,7 @@ dumps) that adds two things on top:
 Copy the plugin to your SD card:
 
 ```
-SD:/wiiu/environment/aroma/plugins/re_nsyshid_passthrough.wps
+SD:/wiiu/environments/aroma/plugins/re_nsyshid_passthrough.wps
 ```
 
 Don't run the stock `re_nsyshid.wps` at the same time — two plugins hooking

@@ -54,7 +54,7 @@ jobs:
 
             ### Install
             Copy `re_nsyshid_passthrough.wps` to
-            `SD:/wiiu/environment/aroma/plugins/` (don't run the stock
+            `SD:/wiiu/environments/aroma/plugins/` (don't run the stock
             `re_nsyshid.wps` alongside it). See `README.md` for setup and usage.
 
             Every feature is an opt-in config toggle; writing save data back to
