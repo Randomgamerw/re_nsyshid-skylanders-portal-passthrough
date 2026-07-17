@@ -13,12 +13,14 @@ dumps) that adds two things on top:
   one instead" (e.g. scan Golden Queen, play as an Earth Trap). The physical toy
   is only a trigger and is **never written to**.
 
-> **Community fork, in plain terms.** The two features above were developed with
-> heavy AI assistance and **tested on real hardware** (Wii U + Skylanders Trap Team
-> with a wired SuperChargers portal). The underlying emulation is upstream
-> re_nsyshid's proven code. It's provided **as-is under GPLv2, no warranty** —
-> writing save data back to physical figures is **opt-in and off by default**, so
-> in normal use nothing ever modifies your toys.
+> ⚠️ **AI-generated.** The features this fork adds (physical-portal passthrough and
+> the figure replacer), this README, and the build/CI setup were written by an
+> **AI assistant (Claude)** — directed and **tested on real hardware** (Wii U +
+> Skylanders Trap Team with a wired SuperChargers portal) by the maintainer. The
+> underlying re_nsyshid emulation is upstream work by deReeperJosh. It's provided
+> **as-is under GPLv2, with no warranty** — feel free to read the code. In normal
+> use nothing ever modifies your physical toys: writing save data back to them is
+> **opt-in and off by default**.
 
 ---
 
