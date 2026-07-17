@@ -1,0 +1,30 @@
+{
+    "package": "re_nsyshid-passthrough",
+    "info": {
+        "title": "re_nsyshid (Portal Passthrough + Figure Replacer)",
+        "author": "Randomgamerw",
+        "category": "tool",
+        "version": "1.0.0",
+        "url": "https://github.com/Randomgamerw/Ai-Playground",
+        "license": "GPLv2",
+        "description": "Skylanders portal emulation with live physical-portal passthrough and a figure replacer",
+        "details": "A Wii U Aroma plugin for Skylanders. A fork of re_nsyshid by deReeperJosh (which emulates Skylanders / Disney Infinity / LEGO Dimensions portals from figure dumps) that adds two things:\\n\\n- Physical portal passthrough: use a real, wired Skylanders portal as a live figure reader. Place a figure on the real portal and it appears in-game instantly; lift it and it's gone. Your .sky dumps still work in the other slots, so physical and digital figures play side by side.\\n\\n- Figure Replacer: scan a figure in-game, then map it to a different .sky so the game loads the replacement instead. The physical toy is only a trigger and is never written to.\\n\\nEvery feature is an opt-in config toggle (open the plugin menu with L + Down + Minus). Writing save data back to physical figures is off by default and UID-verified. Install only this plugin, not the stock re_nsyshid.wps.\\n\\nTested on real hardware (Wii U + Skylanders Trap Team + a wired SuperChargers portal). Community fork developed with AI assistance. Based on re_nsyshid by deReeperJosh; not affiliated with Activision. Licensed GPLv2.",
+        "binary": "/wiiu/environments/aroma/plugins/re_nsyshid_passthrough.wps"
+    },
+    "changelog": "1.0.0 (first public release)\\n- Live passthrough from a physical wired Skylanders portal\\n- Figure Replacer (scan a figure, map it to a different .sky)\\n- Opt-in, UID-verified write-back to physical figures (off by default)\\n- Single unified build; physical and .sky figures work side by side",
+    "assets": [
+        {
+            "url": "https://github.com/Randomgamerw/Ai-Playground/releases/download/v1.0.0/re_nsyshid_passthrough.wps",
+            "type": "update",
+            "dest": "/wiiu/environments/aroma/plugins/re_nsyshid_passthrough.wps"
+        },
+        {
+            "url": "icon.png",
+            "type": "icon"
+        },
+        {
+            "url": "screen.png",
+            "type": "screenshot"
+        }
+    ]
+}
