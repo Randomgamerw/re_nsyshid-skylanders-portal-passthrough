@@ -32,45 +32,40 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
-      - name: Remove retired/stale assets from the release (if present)
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete-asset v0.4.4-passthrough re_nsyshid_liveslot.wps -y || true
-          gh release delete-asset v0.4.4-passthrough re_nsyshid_audiotest.wps -y || true
-          gh release delete-asset v0.4.4-passthrough re_nsyshid_audiocapture.wps -y || true
-          gh release delete-asset v0.4.4-passthrough re_nsyshid_spoof.wps -y || true
-
       - name: Publish release with the .wps
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.4.4-passthrough
-          name: re_nsyshid Portal Passthrough (v0.4.4)
+          tag_name: v1.0.0
+          name: re_nsyshid — Portal Passthrough + Figure Replacer v1.0.0
           body: |
-            Standalone Aroma plugin: a fork of
-            [re_nsyshid](https://github.com/deReeperJosh/re_nsyshid) that adds,
-            on top of the original toys-to-life emulation, **live passthrough from
-            a physical Skylanders portal** and a **Figure Replacer**.
+            A Wii U **Aroma** plugin for Skylanders — a fork of
+            [re_nsyshid](https://github.com/deReeperJosh/re_nsyshid) by
+            deReeperJosh that adds, on top of the original toys-to-life
+            emulation:
 
-            Copy `re_nsyshid_passthrough.wps` to
-            `SD:/wiiu/environment/aroma/plugins/`. One build, everything included
-            (each feature is an opt-in config toggle):
-
-            - **Portal passthrough** — mirror a real Skylanders portal's figures
-              into the emulated portal in real time; `.sky` dumps still work in
-              other slots, so physical and digital figures coexist.
+            - **Physical portal passthrough** — use a real, wired Skylanders
+              portal as a live figure reader. Place a figure on the real portal
+              and it appears in-game; lift it and it's gone. `.sky` dumps still
+              work in the other slots, so physical and digital figures coexist.
             - **Figure Replacer** — scan a figure in-game, then map it to a
-              different `.sky` so the game loads the replacement instead. Spoofed
-              figures are strictly read-only to the physical toy (no write-back).
+              different `.sky` so the game loads the replacement instead. The
+              physical toy is only a trigger and is **never written to**.
 
-            `README.md` and `LICENSE` (GPLv2) are attached below.
+            ### Install
+            Copy `re_nsyshid_passthrough.wps` to
+            `SD:/wiiu/environment/aroma/plugins/` (don't run the stock
+            `re_nsyshid.wps` alongside it). See `README.md` for setup and usage.
 
-            Built automatically by CI from commit ${{ github.sha }}.
+            Every feature is an opt-in config toggle; writing save data back to
+            physical figures is **off by default** and UID-verified.
 
-            > ⚠️ This is a pre-release testing build, not the final public
-            > release. The figure replacer is still being verified on hardware.
+            Tested on real hardware (Wii U + Skylanders Trap Team + a wired
+            SuperChargers portal). Community fork, developed with AI assistance,
+            provided as-is under **GPLv2** — see `LICENSE`. Based on
+            re_nsyshid by deReeperJosh; not affiliated with Activision.
+
+            Built by CI from commit ${{ github.sha }}.
           files: |
             dist/plugins/*.wps
             README.md
