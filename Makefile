@@ -17,7 +17,7 @@ WUMS_ROOT := $(DEVKITPRO)/wums
 # Version used for the module and plugin
 #-------------------------------------------------------------------------------
 export VERSION_MAJOR	:=	1
-export VERSION_MINOR	:=	0
+export VERSION_MINOR	:=	1
 export VERSION_PATCH	:=	0
 
 #-------------------------------------------------------------------------------

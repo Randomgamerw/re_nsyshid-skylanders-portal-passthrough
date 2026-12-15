@@ -10,17 +10,17 @@
 
 #include "../devices/Skylander.h"
 
-typedef void (*SkylanderSelectedCallback)(struct ConfigItemSelectSkylander*, const char* fileName, uint8_t slot);
+typedef void (*SkylanderSelectedCallback)(struct ConfigItemSelectSkylander *, const char *fileName, uint8_t slot);
 
 struct CreateFolder {
     SubFolder subfolder;
-    
-    struct CreateFolder* next;
-    struct CreateFolder* prev;
+
+    struct CreateFolder *next;
+    struct CreateFolder *prev;
 };
 
 struct ConfigItemSelectSkylander {
-    char* configID;
+    char *configID;
     WUPSConfigItemHandle handle;
 
     SkylanderSelectedCallback callback;
@@ -30,7 +30,7 @@ struct ConfigItemSelectSkylander {
     std::string currentPath;
     std::string selectedSkylander;
 
-    struct CreateFolder* createFolder;
+    struct CreateFolder *createFolder;
     std::pair<uint16_t, uint16_t> skylanderId; // skylander id and variant
 
     // When true, selecting a file records a Figure Spoof replacement mapping for
@@ -38,12 +38,12 @@ struct ConfigItemSelectSkylander {
     bool spoofMode = false;
 };
 
-std::vector<std::string>& ConfigItemSelectSkylander_GetFavorites(void);
+std::vector<std::string> &ConfigItemSelectSkylander_GetFavorites(void);
 
 void ConfigItemSelectSkylander_Init(std::string rootPath, bool favoritesPerTitle);
 
-bool ConfigItemSelectSkylander_AddToCategory(WUPSConfigCategoryHandle cat, const char* configID, const char* displayName, uint8_t slot, const char* skylanderFolder, const char* currentSkylander, SkylanderSelectedCallback callback);
+bool ConfigItemSelectSkylander_AddToCategory(WUPSConfigCategoryHandle cat, const char *configID, const char *displayName, uint8_t slot, const char *skylanderFolder, const char *currentSkylander, SkylanderSelectedCallback callback);
 
 // Figure Spoof variant: the file browser picks a replacement .sky for the
 // last-scanned figure (records a mapping) instead of loading into a slot.
-bool ConfigItemSelectSkylander_AddSpoofToCategory(WUPSConfigCategoryHandle cat, const char* configID, const char* displayName, const char* skylanderFolder, SkylanderSelectedCallback callback);
+bool ConfigItemSelectSkylander_AddSpoofToCategory(WUPSConfigCategoryHandle cat, const char *configID, const char *displayName, const char *skylanderFolder, SkylanderSelectedCallback callback);
