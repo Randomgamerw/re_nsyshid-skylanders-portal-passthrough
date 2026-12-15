@@ -55,6 +55,12 @@ SD:/wiiu/environments/aroma/plugins/re_nsyshid_passthrough.wps
 Don't run the stock `re_nsyshid.wps` at the same time — two plugins hooking
 `nsyshid` will conflict. Install only this one.
 
+> ⚠️ **Playing something other than Skylanders?** It's recommended to **turn the
+> plugin off** (or at least set **Physical Portal Passthrough** to *false*) before
+> launching any non-Skylanders game. The plugin hooks the Wii U's USB HID system
+> (`nsyshid`) for every game, and this fork has only been tested with Skylanders,
+> so leaving it on could interfere with other games or USB devices.
+
 ## Quick start
 
 1. Plug your wired Skylanders portal into the Wii U.

@@ -57,6 +57,10 @@ jobs:
             `SD:/wiiu/environments/aroma/plugins/` (don't run the stock
             `re_nsyshid.wps` alongside it). See `README.md` for setup and usage.
 
+            > ⚠️ It's recommended to **turn the plugin off** (or at least set
+            > **Physical Portal Passthrough** to *false*) before playing any
+            > non-Skylanders game. It has only been tested with Skylanders.
+
             Every feature is an opt-in config toggle; writing save data back to
             physical figures is **off by default** and UID-verified.
 
