@@ -12,6 +12,7 @@ a `pkgbuild.json` by fortheusers' `spinarak` tool.
 | `pkgbuild.json` | ✅ ready | The app manifest. Fetches the `.wps` from the v1.0.0 release. |
 | `icon.png` | ✅ 256×256 starter | A clean portal icon — replace with your own if you'd like. |
 | `screen.png` | ✅ ready | Snap Shot on the real SuperChargers portal, loaded in-game with the plugin toasts visible. |
+| `banner.png` | ✅ ready | 848×208 store banner (the submit form asks for it). |
 
 ### 1. `pkgbuild.json` — check before submitting
 It's filled in and valid, but confirm these:
