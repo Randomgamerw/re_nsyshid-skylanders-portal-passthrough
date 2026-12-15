@@ -17,6 +17,7 @@
 #include "devices/Device.h"
 #include "devices/Dimensions.h"
 #include "devices/Infinity.h"
+#include "devices/PhysicalPortal.h"
 #include "devices/Skylander.h"
 #include "re_nsyshid.h"
 #include "utils/logger.h"
@@ -598,6 +599,44 @@ void ResetClientLibrary() {
     clients.clear();
     if (m_device)
         m_device->AssignHID(m_device->m_hid);
+}
+
+//
+// Wrappers around the original (un-hooked) nsyshid functions. WUPS stores a
+// pointer to the original of each replaced function in `real_<name>`. These let
+// the physical portal passthrough engine talk to a real USB device while the
+// game keeps talking to the emulated one.
+//
+int32_t Real_HIDSetup() {
+    return real_HIDSetup();
+}
+
+int32_t Real_HIDTeardown() {
+    return real_HIDTeardown();
+}
+
+int32_t Real_HIDAddClient(HIDClient *client, HIDAttachCallback attachCallback) {
+    return real_HIDAddClient(client, attachCallback);
+}
+
+int32_t Real_HIDDelClient(HIDClient *client) {
+    return real_HIDDelClient(client);
+}
+
+int32_t Real_HIDSetReport(uint32_t handle, uint8_t reportType, uint8_t reportId,
+                          uint8_t *buffer, uint32_t bufferLength,
+                          HIDCallback callback, void *userContext) {
+    return real_HIDSetReport(handle, reportType, reportId, buffer, bufferLength, callback, userContext);
+}
+
+int32_t Real_HIDRead(uint32_t handle, uint8_t *buffer, uint32_t bufferLength,
+                     HIDCallback callback, void *userContext) {
+    return real_HIDRead(handle, buffer, bufferLength, callback, userContext);
+}
+
+int32_t Real_HIDWrite(int32_t handle, uint8_t *buffer, uint32_t bufferLength,
+                      HIDCallback callback, void *userContext) {
+    return real_HIDWrite(handle, buffer, bufferLength, callback, userContext);
 }
 
 WUPS_MUST_REPLACE(HIDSetup, WUPS_LOADER_LIBRARY_NSYSHID, HIDSetup);

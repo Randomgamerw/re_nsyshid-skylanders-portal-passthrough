@@ -1,25 +1,27 @@
-name: Docker Image CI
+name: Build re_nsyshid (Portal Passthrough)
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "claude/**" ]
   pull_request:
     branches: [ "main" ]
+  workflow_dispatch:
 
 jobs:
-
   build:
-
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4
-    - name: Build the Docker image
-      run: |
-        docker build -t re_nsyshid_builder .
-        docker run --rm -v ${PWD}:/project re_nsyshid_builder make dist
-    - uses: actions/upload-artifact@v4
-      with:
-        name: re_nsyshid
-        path: dist/*
-        if-no-files-found: error
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t re_nsyshid_builder .
+
+      - name: Build the plugin (.wps)
+        run: docker run --rm -v ${PWD}:/project re_nsyshid_builder make dist
+
+      - name: Upload .wps artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: re_nsyshid_passthrough
+          path: dist/*
+          if-no-files-found: error

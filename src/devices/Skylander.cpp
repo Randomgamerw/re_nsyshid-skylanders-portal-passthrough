@@ -1,4 +1,5 @@
 #include "Skylander.h"
+#include "PhysicalPortal.h"
 #include "utils/FSUtils.hpp"
 #include "utils/logger.h"
 
@@ -1014,6 +1015,11 @@ void SkylanderPortal::WriteBlock(uint8_t skyNum, uint8_t block,
         replyBuf[1] = (0x10 | skyNum);
         memcpy(skylander.data.data() + (block * SKY_BLOCK_SIZE), toWriteBuf, SKY_BLOCK_SIZE);
         DEBUG_FUNCTION_LINE("Skylander After Block: %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X", skylander.data[block * SKY_BLOCK_SIZE], skylander.data[(block * SKY_BLOCK_SIZE) + 1], skylander.data[(block * SKY_BLOCK_SIZE) + 2], skylander.data[(block * SKY_BLOCK_SIZE) + 3], skylander.data[(block * SKY_BLOCK_SIZE) + 4], skylander.data[(block * SKY_BLOCK_SIZE) + 5], skylander.data[(block * SKY_BLOCK_SIZE) + 6], skylander.data[(block * SKY_BLOCK_SIZE) + 7], skylander.data[(block * SKY_BLOCK_SIZE) + 8], skylander.data[(block * SKY_BLOCK_SIZE) + 9], skylander.data[(block * SKY_BLOCK_SIZE) + 10], skylander.data[(block * SKY_BLOCK_SIZE) + 11], skylander.data[(block * SKY_BLOCK_SIZE) + 12], skylander.data[(block * SKY_BLOCK_SIZE) + 13], skylander.data[(block * SKY_BLOCK_SIZE) + 14], skylander.data[(block * SKY_BLOCK_SIZE) + 15]);
+        // If this figure is mirrored from a physical figure, forward the write
+        // to the real portal so save data ends up on the actual toy.
+        if (skylander.physicalSlot >= 0) {
+            PhysicalPortal::QueueWrite((uint8_t) skylander.physicalSlot, block, toWriteBuf);
+        }
         skylander.Save();
     } else {
         replyBuf[1] = skyNum;
@@ -1059,6 +1065,8 @@ uint8_t SkylanderPortal::LoadSkylander(uint8_t *buf, std::string file) {
         skylander.queuedStatus.push(Skylander::ADDED);
         skylander.queuedStatus.push(Skylander::READY);
         skylander.lastId = skySerial;
+        // Default to "not physical"; LoadFromPhysical re-tags afterwards.
+        skylander.physicalSlot = -1;
     }
     return foundSlot;
 }
@@ -1085,6 +1093,33 @@ bool SkylanderPortal::RemoveSkylander(uint8_t skyNum) {
     return false;
 }
 
+void SkylanderPortal::LoadFromPhysical(uint8_t physicalSlot, uint8_t *data) {
+    if (physicalSlot >= MAX_SKYLANDERS) {
+        return;
+    }
+    // Reuse the existing UI-slot load path (handles internal slot allocation and
+    // status queueing), then tag the figure with its physical origin so writes
+    // can be forwarded back to the real toy.
+    LoadSkylander(data, "", physicalSlot);
+    std::lock_guard lock(m_skyMutex);
+    if (m_skylanderUIPositions[physicalSlot]) {
+        m_skylanders[m_skylanderUIPositions[physicalSlot].value()].physicalSlot = physicalSlot;
+    }
+}
+
+void SkylanderPortal::RemoveFromPhysical(uint8_t physicalSlot) {
+    if (physicalSlot >= MAX_SKYLANDERS) {
+        return;
+    }
+    {
+        std::lock_guard lock(m_skyMutex);
+        if (m_skylanderUIPositions[physicalSlot]) {
+            m_skylanders[m_skylanderUIPositions[physicalSlot].value()].physicalSlot = -1;
+        }
+    }
+    RemoveSkylander(physicalSlot);
+}
+
 bool SkylanderPortal::CreateSkylander(std::string pathName, uint16_t skyId, uint16_t skyVar) {
     std::ofstream skyFile(pathName.c_str(), std::ios::binary);
     if (!skyFile) {
@@ -1099,13 +1134,10 @@ bool SkylanderPortal::CreateSkylander(std::string pathName, uint16_t skyId, uint
     for (size_t index = 1; index < 0x10; index++) {
         memcpy(&data[(index * 0x40) + 0x36], &other_blocks, sizeof(other_blocks));
     }
-    std::random_device rd;
-    std::mt19937 mt(rd());
-    std::uniform_int_distribution<int> dist(0, 255);
-    data[0] = dist(mt);
-    data[1] = dist(mt);
-    data[2] = dist(mt);
-    data[3] = dist(mt);
+    data[0] = rand() % 256;
+    data[1] = rand() % 256;
+    data[2] = rand() % 256;
+    data[3] = rand() % 256;
     data[4] = data[0] ^ data[1] ^ data[2] ^ data[3];
     data[5] = 0x81;
     data[6] = 0x01;

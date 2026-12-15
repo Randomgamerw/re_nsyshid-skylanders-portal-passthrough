@@ -161,6 +161,9 @@ public:
         std::queue<uint8_t> queuedStatus;
         std::array<uint8_t, SKY_FIGURE_SIZE> data{};
         uint32_t lastId = 0;
+        // Slot on the physical passthrough portal that mirrors this figure, or
+        // -1 if the figure was loaded manually from a file.
+        int physicalSlot = -1;
         void Save();
 
         enum : uint8_t {
@@ -191,6 +194,12 @@ public:
     bool LoadSkylander(uint8_t *buf, std::string file, uint8_t uiSlot);
     uint8_t LoadSkylander(uint8_t *buf, std::string file);
     bool RemoveSkylander(uint8_t skyNum);
+
+    // Passthrough helpers: mirror a physical figure into the emulated portal.
+    // The physical portal slot is used directly as the emulated UI slot so
+    // placement, removal and write-back all line up.
+    void LoadFromPhysical(uint8_t physicalSlot, uint8_t *data);
+    void RemoveFromPhysical(uint8_t physicalSlot);
     bool CreateSkylander(std::string pathName, uint16_t skyId, uint16_t skyVar);
     uint16_t SkylanderCRC16(uint16_t initValue, const uint8_t *buffer, uint32_t size);
     static std::map<const std::pair<const uint16_t, const uint16_t>, const char *> GetListSkylanders();

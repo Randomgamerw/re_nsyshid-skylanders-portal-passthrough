@@ -14,6 +14,7 @@
 #include "config/ConfigItemDimensionsPad.hpp"
 #include "config/ConfigItemSelectInfinity.hpp"
 #include "config/ConfigItemSelectSkylander.hpp"
+#include "devices/PhysicalPortal.h"
 #include "re_nsyshid.h"
 
 #include <forward_list>
@@ -27,10 +28,10 @@
     Mandatory plugin information.
     If not set correctly, the loader will refuse to use the plugin.
 **/
-WUPS_PLUGIN_NAME("re_nsyshid");
-WUPS_PLUGIN_DESCRIPTION("Plugin to Emulate HID Devices");
+WUPS_PLUGIN_NAME("re_nsyshid (Portal Passthrough)");
+WUPS_PLUGIN_DESCRIPTION("Emulate HID Devices + live passthrough from a physical Skylanders portal");
 WUPS_PLUGIN_VERSION(VERSION_STRING(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH));
-WUPS_PLUGIN_AUTHOR("deReeperJosh");
+WUPS_PLUGIN_AUTHOR("deReeperJosh (passthrough fork)");
 WUPS_PLUGIN_LICENSE("GPLv2");
 
 #define LOG_FS_OPEN_CONFIG_ID             "logFSOpen"
@@ -56,6 +57,7 @@ WUPS_USE_STORAGE("re_nsyshid"); // Unique id for the storage api
 
 EmulationStatus sEmulationStatus = EMULATION_STATUS_DEFAULT_VALUE;
 DeviceToEmulate sEmulatedDevice  = EMULATED_DEVICE_DEFAULT_VALUE;
+bool sPortalPassthrough          = true;
 
 
 void multipleValueItemChanged(ConfigItemMultipleValues *item, uint32_t newValue) {
@@ -69,6 +71,14 @@ void multipleValueItemChanged(ConfigItemMultipleValues *item, uint32_t newValue)
         sEmulatedDevice = (DeviceToEmulate) newValue;
         // If the value has changed, we store it in the storage.
         WUPSStorageAPI::Store(item->identifier, sEmulatedDevice);
+    }
+}
+
+static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
+    if (std::string_view(PORTAL_PASSTHROUGH_CONFIG_ID) == item->identifier) {
+        DEBUG_FUNCTION_LINE_INFO("New value in portalPassthrough: %d", newValue);
+        sPortalPassthrough = newValue;
+        WUPSStorageAPI::Store(item->identifier, sPortalPassthrough);
     }
 }
 
@@ -138,6 +148,18 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
                                                                NONE, deviceToEmulate,
                                                                deviceToEmulateValues,
                                                                multipleValueItemChanged));
+
+        bool passthrough = true;
+        if ((storageRes = WUPSStorageAPI::GetOrStoreDefault(PORTAL_PASSTHROUGH_CONFIG_ID, passthrough,
+                                                            true)) != WUPS_STORAGE_ERROR_SUCCESS) {
+            DEBUG_FUNCTION_LINE_ERR("GetOrStoreDefault failed: %s (%d)",
+                                    WUPSStorageAPI_GetStatusStr(storageRes), storageRes);
+        }
+        sPortalPassthrough = passthrough;
+        root.add(WUPSConfigItemBoolean::Create(PORTAL_PASSTHROUGH_CONFIG_ID,
+                                               "Physical Portal Passthrough (Skylanders)",
+                                               true, passthrough,
+                                               boolItemChanged));
 
         auto skylanderCategory = WUPSConfigCategory::Create("Skylander Manager");
         skylanderCategory.add(WUPSConfigItemStub::Create("Press \ue002 to Remove Skylander From Slot"));
@@ -221,8 +243,13 @@ DEINITIALIZE_PLUGIN() {
 **/
 ON_APPLICATION_START() {
     initLogging();
+    FSUtils::Initialize();
 
     DEBUG_FUNCTION_LINE("ON_APPLICATION_START of re_nsyshid!");
+
+    // Spin up the physical portal passthrough engine. It checks the config and
+    // only does anything when a Skylander portal is being emulated.
+    PhysicalPortal::Start();
 }
 
 /**
@@ -230,6 +257,7 @@ ON_APPLICATION_START() {
  */
 ON_APPLICATION_ENDS() {
     DEBUG_FUNCTION_LINE("ON_APPLICATION_ENDS of re_nsyshid!");
+    PhysicalPortal::Stop();
     ResetClientLibrary();
     deinitLogging();
 }
@@ -242,9 +270,11 @@ ON_APPLICATION_REQUESTS_EXIT() {
 }
 
 ON_ACQUIRED_FOREGROUND() {
+    PhysicalPortal::Start();
     FireAttachCallbacks();
 }
 
 ON_RELEASE_FOREGROUND() {
     FireDetachCallbacks();
+    PhysicalPortal::Stop();
 }

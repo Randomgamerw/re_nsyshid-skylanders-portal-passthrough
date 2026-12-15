@@ -17,7 +17,7 @@ WUT_ROOT := $(DEVKITPRO)/wut
 #-------------------------------------------------------------------------------
 export VERSION_MAJOR	:=	0
 export VERSION_MINOR	:=	4
-export VERSION_PATCH	:=	2
+export VERSION_PATCH	:=	4
 
 #-------------------------------------------------------------------------------
 # TARGET is the name of the output
@@ -26,7 +26,7 @@ export VERSION_PATCH	:=	2
 # DATA is a list of directories containing data files
 # INCLUDES is a list of directories containing header files
 #-------------------------------------------------------------------------------
-TARGET		:=	re_nsyshid
+TARGET		:=	re_nsyshid_passthrough
 BUILD		:=	build
 SOURCES		:=	src src/utils src/devices src/config
 DATA		:=	data

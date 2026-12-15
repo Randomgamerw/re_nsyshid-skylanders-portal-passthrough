@@ -2,6 +2,7 @@
 
 #define EMULATION_STATUS_CONFIG_ID              "emulationStatus"
 #define EMULATED_DEVICE_CONFIG_ID               "emulatedDevice"
+#define PORTAL_PASSTHROUGH_CONFIG_ID            "portalPassthrough"
 
 #define RE_NSYSHID_VERSION_MAJOR(v)             ((v >> 16) & 0xff)
 #define RE_NSYSHID_VERSION_MINOR(v)             ((v >> 8) & 0xff)
