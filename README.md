@@ -67,7 +67,7 @@ Don't run the stock `re_nsyshid.wps` at the same time — two plugins hooking
 ## Quick start
 
 1. Plug your wired Skylanders portal into the Wii U.
-2. Boot Aroma, open the plugin config menu (**L + ↓ + SELECT** by default).
+2. Boot Aroma, open the plugin config menu (**L + ↓ + − (Minus)** by default).
 3. Under **re_nsyshid (Portal Passthrough + Figure Replacer)** set:
    - **Emulation Status** → *Enable Emulated Devices*
    - **Device to Emulate** → *Emulate Skylander Portal*

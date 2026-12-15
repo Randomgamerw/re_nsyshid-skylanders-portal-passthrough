@@ -34,10 +34,8 @@ photo of the TV if you can avoid it) looks best in the store.
 
 ## How to submit
 
-1. Open **hb-app.store/submit-or-request** in a browser for the current submission
-   channel (it routes to fortheusers — typically a GitHub submission and/or their
-   Discord). *(That page blocks automated access, so it isn't linked to a tool
-   here.)*
+1. Go to **https://submit.fortheusers.org** (the official submission form; the
+   rules are at **hb-app.store/submit-or-request**) and pick the **Wii U** store.
 2. Provide this `pkgbuild.json` plus `icon.png` and `screen.png` following their
    steps. They curate the store, so they may tweak the name/category.
 3. **Attribution matters:** present this clearly as a **fork of `re_nsyshid` by
