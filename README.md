@@ -1,5 +1,8 @@
 # re_nsyshid — Portal Passthrough + Figure Replacer
 
+> 🍴 **Forked from [deReeperJosh/re_nsyshid](https://github.com/deReeperJosh/re_nsyshid).**
+> All the original emulation is his work; this fork adds the features below.
+
 A Wii U [Aroma](https://aroma.foryour.cafe/) plugin for Skylanders. It's a fork of
 [**re_nsyshid**](https://github.com/deReeperJosh/re_nsyshid) by **deReeperJosh**
 (which emulates Skylanders / Disney Infinity / LEGO Dimensions portals from figure
